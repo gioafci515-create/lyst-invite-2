@@ -1,3 +1,4 @@
+import Script from "next/script";
 import type { Metadata, Viewport } from "next";
 import { Arimo, Roboto_Mono, Space_Grotesk } from "next/font/google";
 import { Suspense } from "react";
@@ -39,8 +40,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${arimo.variable} ${robotoMono.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: RETURNING }} />
-        <script dangerouslySetInnerHTML={{ __html: SKIPPED_TRANSITION }} />
+        {/* next/script, not a bare <script>: React warns about raw script tags it renders; beforeInteractive still puts
+            them in the server HTML, so they run before the first paint */}
+        <Script id="lyst-returning" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: RETURNING }} />
+        <Script id="lyst-skipped-transition" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: SKIPPED_TRANSITION }} />
       </head>
       <body>
         {children}

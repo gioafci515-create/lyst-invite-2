@@ -149,6 +149,8 @@ test("countdown counts calendar days in the event timezone", () => {
   assert.equal(countdownLabel(Date.parse("2026-11-13T23:30:00Z"), DEFAULT_CONFIG.startsAt, "Europe/Amsterdam"), "Today"); // 00:30 on the 14th in Rotterdam
   assert.equal(countdownLabel(Date.parse("2026-11-13T10:00:00Z"), DEFAULT_CONFIG.startsAt, "Europe/Amsterdam"), "Tomorrow");
   assert.equal(countdownLabel(0, DEFAULT_CONFIG.startsAt, "Europe/Amsterdam"), "");
+  // a day after the event (hosts forced "before", or a preview): no label, never a wrong "Today"
+  assert.equal(countdownLabel(Date.parse("2026-11-20T10:00:00Z"), DEFAULT_CONFIG.startsAt, "Europe/Amsterdam"), "");
 });
 
 /* ---------- camera roll ---------- */

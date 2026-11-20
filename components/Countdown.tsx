@@ -44,7 +44,10 @@ export default function Countdown() {
   // the invitation can still be showing once the doors have opened (the hosts kept it, or a preview shows chapter I):
   // the clock stays in its place at zero and says so, rather than disappearing
   const left = Math.max(0, Date.parse(ev.startsAt) - t);
-  const open = left === 0;
+  // past the start but still showing the invitation (hosts forced "before", or a preview): a frozen 00:00:00 that says
+  // "the doors are open" contradicts the page around it, so the clock steps aside
+  if (left === 0) return null;
+  const open = false;
 
   const parts = UNITS.map(([unit, ms], i) => [unit, Math.floor((i === 0 ? left : left % UNITS[i - 1][1]) / ms)] as const);
   const shown = parts[0][1] > 0 ? parts : parts.slice(1);

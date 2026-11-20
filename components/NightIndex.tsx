@@ -90,7 +90,8 @@ function Tonight() {
 
   // the open task, but only one whose action leads somewhere that exists for this event
   const tasksOn = ev.enabled("tasks");
-  const usable = tasksOn ? tasks.filter((t) => t.open && on(moduleOf(t.action.href))) : [];
+  // newest unlocked first, the same order the pop-up and the live card use, so all three point at the same task
+  const usable = tasksOn ? tasks.filter((t) => t.open && on(moduleOf(t.action.href))).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)) : [];
   const task = usable.find((t) => t.inWindow) ?? usable[0];
   const openCount = tasksOn ? tasks.filter((t) => t.open).length : 0;
   const next = tasksOn ? tasks.find((t) => !t.unlocked && t.at !== null) : undefined;

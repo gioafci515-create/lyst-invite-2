@@ -342,15 +342,17 @@ function Rsvp() {
  * The opening photograph as a folded print: one leaf, folded over along the crease, opens flat on a guest's first visit
  * (UN/FOLD's own gesture). Returning guests and reduced motion see it already open. Decoration only.
  */
-function Sheet({ firstVisit }: { firstVisit: boolean }) {
+function Sheet() {
   const photos = (cls: string) => (
     <>
       <Image className={`${styles.sheetWide} ${cls}`} src={shard} alt="" fill priority quality={90} placeholder="blur" sizes="(max-width: 900px) 1px, 60vw" style={{ objectFit: "cover", objectPosition: "50% 40%" }} />
       <Image className={`${styles.sheetNarrow} ${cls}`} src={storyMobile} alt="" fill priority quality={90} placeholder="blur" sizes="(max-width: 900px) 100vw, 1px" style={{ objectFit: "cover", objectPosition: "50% 35%" }} />
     </>
   );
+  // always marked: the server can't know about a returning guest, so html[data-returning] in the CSS switches the
+  // unfold off instead. Keeps server and browser markup identical (no hydration mismatch).
   return (
-    <div className={styles.sheet} data-unfold={firstVisit || undefined} aria-hidden>
+    <div className={styles.sheet} data-unfold aria-hidden>
       <div className={styles.flat}>{photos("")}</div>
       <div className={styles.leaf}>
         {photos("")}
@@ -423,7 +425,7 @@ export default function InviteScreen() {
             fps={30}
           />
         </div>
-        <Sheet firstVisit={firstVisit} />
+        <Sheet />
         <div className={styles.heroCopy}>
           <p className={styles.kicker}>You are invited to</p>
           {/* the approved lockup, on solid ground; the title switches on like a neon sign when the invitation opens */}

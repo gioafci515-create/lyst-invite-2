@@ -235,7 +235,8 @@ const dayNumber = (ms: number, tz: string) => {
 export function countdownLabel(now: number, startIso: string, tz: string): string {
   if (!Number.isFinite(now) || now <= 0) return "";
   const days = dayNumber(Date.parse(startIso), tz) - dayNumber(now, tz);
-  if (days <= 0) return "Today";
+  if (days < 0) return ""; // the date has passed (a forced "before" or a preview): no label rather than a wrong "Today"
+  if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";
   return `${days} days to go`;
 }

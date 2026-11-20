@@ -8,6 +8,16 @@ import { pollTally } from "@/lib/contrib";
 import { addNotice, editNotice, removeNotice, saveAnnouncement, saveChallenge, savePoll } from "../actions";
 import styles from "../admin.module.css";
 
+/** what hosts read in the icon picker, instead of the icon's file name */
+const ICON_LABEL: Record<string, string> = {
+  "map-pin-18": "Icon: location",
+  megaphone: "Icon: announcement",
+  "calendar-clock": "Icon: schedule",
+  sparkles: "Icon: highlight",
+  "clock-3": "Icon: time",
+  "archive-dark": "Icon: archive",
+};
+
 export const metadata: Metadata = { title: "Live room — LYST admin", robots: { index: false } };
 
 async function Editor() {
@@ -112,7 +122,7 @@ async function Editor() {
           <select name="icon" className={styles.input} defaultValue="megaphone">
             {ICONS.map((i) => (
               <option key={i} value={i}>
-                {i.replace("-18", "").replace("-dark", "")}
+                {ICON_LABEL[i] ?? i}
               </option>
             ))}
           </select>
@@ -149,7 +159,7 @@ async function Editor() {
                   <select name="icon" className={styles.input} defaultValue={n.icon}>
                     {ICONS.map((i) => (
                       <option key={i} value={i}>
-                        {i.replace("-18", "").replace("-dark", "")}
+                        {ICON_LABEL[i] ?? i}
                       </option>
                     ))}
                   </select>
