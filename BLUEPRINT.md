@@ -57,17 +57,19 @@ Dependencies are only `next react react-dom @upstash/redis @vercel/blob web-push
 ## 3. Repository map (what lives where)
 
 ```
-proxy.ts                   switched-off feature routes -> home (307); /?card=<task id> -> /moments/<id>
-next.config.ts             cacheComponents, image qualities, redirects from every old address (/tasks, /later, /letter…)
+proxy.ts                   switched-off feature routes -> home (307); /?card=<task id> -> /tasks/<id>
+next.config.ts             cacheComponents, image qualities, redirects from every old address (/moments, /for-later,
+                           /capsule, /later…)
 app/
   page.tsx                 home: the chapter for the current phase (HomeView), first paint from the server (getWire)
-  camera/ voice/ video/ live/ moments/ moments/[id]/ gallery/ for-later/ capsule/ details/ programme/ updates/
+  camera/ voice/ video/ live/ tasks/ tasks/[id]/ gallery/ letter/ details/ programme/ updates/
                            one route per feature screen (FeatureRoute wrapper: the chapter's light, its own photo scene)
-  admin/                   login, RSVPs, event (lifecycle, programme, features), tasks, live room, contributions,
-                           capsule (what is sealed, never the content), CSV export, file download
+  admin/                   login, RSVPs, event (lifecycle, programme, features), tasks, live room, contributions
+                           (list · photos grid · time capsule), CSV export, file download; AdminNav.tsx = the one header
   admin/actions.ts         ALL admin mutations as server actions ("use server"), each starts with requireAdmin()
   api/                     rsvp, contribute, gallery, gallery/mine, media/[id], event, pulse, live, stats, tasks,
-                           push/*, cron/tick, blob/upload, preview/chapter (previews only)
+                           recap (the after-event story card, next/og), push/*, cron/tick, blob/upload,
+                           preview/chapter (previews only)
 components/
   HomeView (the three chapters) · PhaseShift (the fold when the phase changes) · PhaseGate / ModuleGate
   SiteHeader (desktop) · QuickBar (phone tabs + menu sheet) · FeatureRoute · AppShell · TaskPopup / TaskPrompt
@@ -78,7 +80,9 @@ lib/
   eventConfig.ts  server: read/save the host settings (event:config), getEventState with the server clock
   serverEvent.ts  getWire(): the state for this request, used for the first paint
   eventStore.ts   client: the browser's copy of the state, refreshed on pulse changes, focus and every 20 s
-  chapters.ts     the chapter names per phase        sections.ts  routes, NAV, old-link forwarding (NOT a client module)
+  chapters.ts     the chapter names per phase        sections.ts  routes, NAV + navFor (the menu per phase), old-link
+                  forwarding, HOST_SWITCHES (NOT a client module)        copy.ts  guest words (tasks, letter, card…)
+  useTaskResults.ts  after the event: approved gallery items grouped by task (the tasks screen, the menu, the bar)
   limits.ts       recording lengths, guest cap, menus (shared by screens and routes: a plain module)
   kv.ts           Redis / JSON-file / in-memory (previews) storage interface
   previewGuard.ts is this a guarded preview; the reviewer's chapter cookie
@@ -133,7 +137,8 @@ Rules that kept this clean:
 ### 5.1 Event lifecycle and host settings
 `event:config` in KV, edited at `/admin/event`, validated by `resolveConfig` (a broken or missing value falls back to
 the defaults and is reported, never thrown): `startsAt`, `endsAt`, `rsvpClosesAt`, `timezone`, `programme` rows,
-`modules` (camera, voice, video, gallery, tasks, live, later, capsule), `cameraFrames` (1–99), `thankYou`, and an
+`modules` (camera, voice, video, gallery, tasks, live, later = Letters; `capsule` is still stored but has no switch any
+more, see 5.4), `cameraFrames` (1–99), `thankYou`, and an
 optional `override` ("open the memories now", "back to the automatic schedule").
 `computeEventState(config, now)` gives the phase (`before` until the opening, `during`, `after` from the end), where it
 came from (schedule or override), RSVP open/closed, the next automatic change and countdowns.
@@ -151,12 +156,15 @@ came from (schedule or override), RSVP open/closed, the next automatic change an
 `POST /api/rsvp`: refused (403) once the deadline has passed (server clock); trims and length-caps, validates email,
 guests 1–`GUESTS_MAX`, meal one of `MEALS` (both from `lib/limits.ts`, the same values the form uses); upserts by
 lower-cased email (a second reply replaces the first). The phone keeps `lyst_guest` / `lyst_rsvp` to prefill and to show
-the guest their answer. Wrap every `localStorage` access in try/catch: a blocked store must never turn a *saved* RSVP
+the guest their answer. **Ask everything the hosts need in the one form**: party size, plus-one and meal sit inside the
+main reply under "I'm coming". As a second step on `/details` guests skipped it and the admin showed "—" for the meal;
+`/details` stays for changing the answer later. Wrap every `localStorage` access in try/catch: a blocked store must never turn a *saved* RSVP
 into a "network error".
 
 ### 5.3 Contributions + uploads
 Single endpoint `POST /api/contribute`: JSON (file already in Blob) or multipart (the server stores it). Types: photo,
-challenge, voice, video, letter, question, poll, forlater, capsule (and `later`, retired: 410). Order of checks: shape,
+challenge, voice, video, letter, question, poll, forlater (and `later` and `capsule`, retired: 410, stored rows stay
+readable). Gallery items carry the task they were taken for (`meta.task`), which the tasks screen groups by. Order of checks: shape,
 size (25 MB) and MIME (`audio|video|image/*`), type, feature switch, capture window, per-type rules, the atomic poll
 vote, and **only then** the multipart file is stored, so a refused submission leaves no file behind.
 Client pipeline (`lib/submit.ts`): shrink big photos (canvas → JPEG, ≤2400 px) → try direct-to-Blob once (remember for
@@ -165,16 +173,35 @@ with a friendly message. Give recordings the extension of their real type (Safar
 The uploader's phone gets an owner key for gallery media, so it can see its own upload while it waits for approval
 (`/api/media/<id>?k=`, `/api/gallery/mine`); `lib/mine.ts` remembers what this phone left.
 
-### 5.4 Three privacy models (decide them per feature, up front)
-They were merged once into one "for later" and had to be split again, because each had a different promise:
-- **Letter to the hosts** (live room, `letter`): only the hosts receive it, and they can read it at once.
-- **For later** (`forlater`): sealed until the day the guest picks (default a year after the event, within bounds),
-  **the hosts included**. `/admin/capsule` shows how many and when, never the content. The old unsealed "message for
-  later" stays retired (410), because bringing it back would loosen the rule.
-- **Time capsule** (`capsule`): a name for the night's archive and the day it opens; nothing else (a file is refused).
+### 5.4 One letter, two privacy rules (one door for guests, the rules kept apart underneath)
+Three separate features ("Write for later", "Seal the time capsule", the live room's letter) confused guests, and one
+merged feature that blurred the rules had to be split before. What works: **one screen, `/letter`**: write, then choose.
+- **Tonight** (`letter`): only the hosts receive it and can read it at once. Offered only while the night is on (the
+  server's window for letters); before and after the event the screen offers sealing only.
+- **Sealed until a day** (`forlater`): nobody can read it before the day the guest picks (default a year after the event,
+  within bounds), **the hosts included**. With an open text task the screen starts on "sealed" (the task asks for a note
+  for later).
+- Both stay their own type with their own server rule, behind the Letters switch (`later`). `/for-later`, `/capsule` and
+  `/later` redirect to `/letter`; the live room only links there. Guests' capsules (`capsule`) and the unsealed "message
+  for later" (`later`) are retired (410); stored rows stay readable in the admin. The **time capsule is the hosts'
+  archive view** (`/admin/capsule`): sealed letters by opening day, never their content, plus the old capsule names.
+
+### 5.4b The story card (after the event)
+`/api/recap` draws a 1080×1920 PNG with `next/og` (no new dependency): event name and date, one photo, the night's counts
+(`nightCounts()` in `lib/contrib.ts`, the same numbers as the home page) and a "Made with" mark. Only real content: this
+phone's own approved photo (`?photo=`, checked on the server) or the newest approved one or the event's cover. `next/og`
+draws JPEG and PNG only, so the photo is sniffed by its first bytes, and the built-in font is used (the brand fonts are
+not in the repo as TTF). 404 before the event. On the home page: "Share" (Web Share with a file, where supported) and
+"Save image" (a download link) everywhere.
 
 ### 5.5 Moderation and the gallery
-Everything uploaded is **private until approved** in `/admin/contributions`. The public gallery lists only approved
+Everything uploaded is **private until approved**. Hosts moderate during the party on a phone, so the tool is a grid,
+not a table (`/admin/photos`): thumbnails newest first, tap tiles to select (each tile is a real checkbox in a real
+form, so it works before the script loads), "Approve selected" / "Hide selected", filters by status (waiting = never
+looked at, `approved` unset; public; hidden = `approved: false`) and by task, 60 per page. `/admin/file` sends files with
+`private, max-age=3600` so the grid doesn't fetch every thumbnail again after each action. Contributions is a list with
+filters in the hosts' words (Photos · Clips · Voice · Letters · Questions); poll votes are not listed (the poll shows its
+tally) and voter ids never appear. The public gallery lists only approved
 photos and videos; `GET /api/media/[id]` refuses everything else (never audio, never letters), and once the gallery is
 switched off approved media is no longer public either (the uploader still sees their own). CSV export and file
 download are admin-only (401 otherwise). Approved media is sent with `Cache-Control: public, max-age=3600`, so a phone
@@ -210,13 +237,17 @@ Tasks are **data**, not code: `tasks:defs` in KV (seeded from the built-in five)
 - Same moment for everyone; short urgent title; a countdown banner and alarm card for the window; a "1 min left" nudge
   **only to phones that haven't finished** (the phone POSTs `/api/push/done` with its endpoint; the server stores a hash);
   late completions still count and are labelled late. Alert copy sits at the top of `lib/tasks.ts`.
-- A table card's QR code can open one task directly: `/?card=<task id>` → `/moments/<task id>`.
+- A table card's QR code can open one task directly: `/?card=<task id>` → `/tasks/<task id>` (old `/moments/<id>`
+  addresses redirect). **One name for guests: "Tasks"** (route, titles, menu, pop-up); "Live now" is only the badge.
+- After the event `/tasks` shows every task by its real title and prompt, "You did this" on what this phone did, and
+  under each the approved photos and clips tagged with it ("what everyone did"; voice and note tasks say their results
+  stay with the hosts). With no results for any task, Tasks leaves the after-event menu and bar instead of an empty grid.
 
 ### 5.9 Live room
 Host-controlled `live` document (announcement, schedule lines, notices, poll, challenge) polled by guests every 10–20 s
 (`useLive`). Every admin form has an optional **"push to phones"** checkbox (`notifyGuests`, a unique tag per update so
 alerts stack). Notices are editable in place with "push again". Default every notice visible: a default that hides
-non-priority notices makes updates look broken. The letter to the hosts lives here (section 5.4).
+non-priority notices makes updates look broken. The live room links to the letter (section 5.4), it has none of its own.
 
 ### 5.10 Camera (full-screen route)
 A **disposable camera**: a fixed number of frames (the hosts' `cameraFrames`, or what a photo task asks for), no
@@ -250,12 +281,21 @@ address in 15 minutes the login closes for that address until the window ends (`
 - **One route per feature.** The first version stacked 15 sections on one page (16,700 px on a phone, the camera nine
   screens down). Splitting into routes fixed it; every old address still works (`next.config.ts` redirects, and the
   home page forwards old `/#voice`-style links through `HASH_ROUTE`, since the part after `#` never reaches the server).
-- **Phone tab bar** (`QuickBar`): Home · left tab · **big round Camera button** · right tab · Menu. The two side tabs
-  follow the phase: before, RSVP (or "Your reply") and Programme, or Programme and Updates once replies are closed;
-  during, Tasks (badge with open tasks) and Live; after, Gallery and For later. Each falls back to the next one
-  (Voice, Gallery, Programme, Updates) when its feature is switched off.
-- **Menu sheet and desktop header** read one `NAV` array in `lib/sections.ts` (groups Invitation / Tonight / Memories;
-  "Tonight" reads "On the night" before the event day), so they can't drift apart.
+- **Phone tab bar** (`QuickBar`): Home · left tab · **big round centre button** · right tab · Menu. The centre is the
+  camera before and during the event and **the gallery after it** (the camera only says "Closed." then). The two side
+  tabs follow the phase: before, RSVP (or "Your reply") and Programme, or Programme and Updates once replies are closed;
+  during, Tasks (badge with open tasks) and Live; after, Tasks (only when tasks have results) or Programme, and Letter.
+  Each falls back to the next one (Voice, Gallery, Programme, Updates) when its feature is switched off.
+- **Menu sheet and desktop header** read one `NAV` array through `navFor(phase, …)` in `lib/sections.ts` (groups
+  Invitation / Tonight / Memories; "Tonight" reads "On the night" before the event day), so they can't drift apart.
+  After the event `navFor` drops "Your details" and everything that only leads to a closed screen (camera, live room,
+  tasks without results).
+- **No footer index.** The footer once repeated the whole menu as Invitation / Tonight / Memories accordions; it holds
+  only the mark and the hosts' contact now. Count the ways into one feature per screen: after the event the gallery has
+  exactly two on home (the bar's centre and "Open the gallery"), no header button, no "See all N".
+- **Admin**: one header on every page (`app/admin/AdminNav.tsx`: RSVPs · Event · Tasks · Live room · Contributions ·
+  Export · Sign out, the current page marked), sub-tabs inside Contributions (List · Photos · Time capsule). At ≤760 px
+  the links scroll sideways in one row and tables become stacked cards (each `td` carries `data-label`).
 - Touch targets ≥ 44 px (`@media (pointer: coarse)` for chips that are 32 px on desktop); reserve `padding-bottom` on
   `body` for the fixed bar (+ `env(safe-area-inset-bottom)`); no sideways scrolling at 320 px.
 
@@ -319,13 +359,15 @@ From the terminal (Vercel CLI, logged in): `vercel link` fails non-interactively
 | Env change "not working" | env vars reach only new deployments → redeploy; and they must be set for the right environment |
 | Preview wrote into production data | previews got production credentials → the preview guard (section 5.12) |
 | Moving the event didn't move something | a date or zone was a literal in code (task start, a `timeZone: "Europe/Amsterdam"`) → derive it from the host settings |
-| Regex lost its backslashes | a scripted file write ate them → use the editor/Edit tool for regex-heavy code |
+| Regex lost its backslashes, or `\b` became an invisible backspace | Git Bash heredocs on Windows halve `\\`, so `"\\b"` reached the file as a real backspace and `"\\n"` as a newline → write code with the editor/Edit tool (or a script file), not through a heredoc; scan changed files for control characters before committing |
+| Guests couldn't tell three "write something" features apart | three screens with three rules (for later, capsule, live-room letter) → one screen, a choice of rule, each rule still its own type on the server (5.4) |
+| The bar's big button led to "Closed." after the event | a phase-blind centre button → the centre follows the phase (camera, then gallery) |
 | Hydration mismatch (console exception) | something browser-only decided during render (`document.fullscreenEnabled`, `localStorage`, `Date.now`) → state + effect, or `useSyncExternalStore` |
 | React "two children with the same key" | two sibling elements used the same counter as key → prefix keys (`blink-1`, `hold-1`) |
 | Two `<h1>` on the page | the Figma hero had its own → keep exactly one |
 | "The timer is gone" when reviewing chapter I after the event date | it returned nothing once the start had passed → keep it in place at zero with an honest label |
 | A long screen name clipped at the top on short laptop screens | the opening banner had a fixed height → `min-height` |
-| Sealed capsule could be sealed again after reload | remember it in localStorage |
+| A one-time seal could be done again after a reload | remember it in localStorage |
 | Empty `<input type=date>` produced `Invalid Date`/`NaN` | ignore empty values in `onChange` |
 | Misleading placeholder copy ("ready to open" while sealed, a fake `00:38` timer) | audit all design copy that implies state |
 | Mic/camera light stuck on | release tracks in the `catch` of the start function |
@@ -349,16 +391,20 @@ Automate it: it found more than a dozen real bugs in an app we believed was fini
 
 | Suite | Covers | Last result |
 | --- | --- | --- |
-| lifecycle | phases, RSVP, switched-off features, one-tap paths, routes, navigation, keyboard, type and contrast; server gating | 276/276 |
+| lifecycle | phases, RSVP, switched-off features, one-tap paths, routes, navigation (the bar and menu per phase), keyboard, type and contrast; server gating | 278/278 |
 | admin-event | logged-out redirect, login, event settings, overrides, validation, tasks after the end, login throttle | 24/24 |
 | living | server refusals per feature, task rhythm from settings, arrivals once, the gallery spread, identity | 33/33 |
 | server | RSVP deadline, lifecycle, disabled modules, refused uploads leave no file, task start, preview guard | 33/33 |
 | motion | the live phase change (fold), task pop-up, menu sheet, scroll reveal | 47/47 |
-| experience | before and after, "for later", sealed messages, old routes, copy | 42/42 |
-| fixes | every earlier QA fix (each check failed before its fix) | 59/59 |
-| moments | the night's tasks, the moment in the camera, `/moments/<id>`, the reminder question | 39/39 |
+| experience | before and after, the story card, the letter (tonight / sealed), sealed letters in the admin, old routes, copy | 51/51 |
+| fixes | every earlier QA fix (each check failed before its fix), meal and party in the main reply, the footer | 60/60 |
+| moments | the night's tasks, the task in the camera, `/tasks/<id>`, old `/moments` links, the reminder question, tasks after the event (titles, your marks, what everyone did, the menu) | 51/51 |
 | media | camera, voice, video with fake devices: frames, denied permission, failed upload and retry, limits | 75/75 |
 | rooms | the live room, pending uploads in the gallery, changing an RSVP | 43/43 |
+| hosts | one admin header everywhere, the photo grid (select, approve / hide many, filters), contributions without votes or voter ids, every admin page at 375 px | 31/31 |
+
+Every admin form a test submits has a name (`aria-label`): the shared header's Sign-out is a form too, so "the first form
+on the page" is never the one you mean.
 
 3. **Sweep** at 320/390/768/1280/1920 px: horizontal overflow, console errors, failed requests, broken images, missing
    `alt`, duplicate ids, unnamed buttons/inputs, dead anchors, tap targets < 40 px, `h1` count.
@@ -432,6 +478,13 @@ browser, so most suites write nothing.
   or versioned URLs if that matters.
 - The browser suites wait fixed times (5–7 s) for the page; under load (e.g. the first run after a build, while the
   server resizes new photos) a dozen checks fail and pass on a rerun. Wait for a condition instead of a time.
+- The story card uses next/og's built-in font; for the brand's own type, add Space Grotesk / Arimo as TTF files to the
+  repo and pass them to `ImageResponse` (it can't read the woff2 that next/font serves). The card is ~2 MB with a photo;
+  it is drawn on request (cached 5 min), so a busy morning after the event means many draws.
+- The photo grid loads full-size files as thumbnails (lazy, cached an hour in the hosts' browser). With many large
+  photos, a resized thumbnail route would save data on the venue's network.
+- The `capsule` module id is still in `MODULE_IDS` (old settings keep reading); drop it in a migration once no stored
+  config needs it.
 - Merge `review/living-invitation` (and the branches under it) into `main` once the owner approves the review.
 - Optional extras discussed: gallery locked until the guest has posted (BeReal), simultaneous front+back capture,
   multiple polls with history, poll-as-a-task, a projector view for live results.

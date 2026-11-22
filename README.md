@@ -2,8 +2,9 @@
 
 The invitation site for UN/FOLD 2026 (LYST). One invitation that lives through the event in three chapters: the
 invitation before the night, the night itself, and the memory after it. Guests reply, take part during the evening
-(camera, voice, video, live room, tasks with phone alerts) and find the gallery, their messages "for later" and the time
-capsule afterwards. The hosts run everything from `/admin`.
+(camera, voice, video, live room, tasks with phone alerts, a letter the hosts read tonight or sealed until a day) and
+find the gallery, what everyone did for each task and a story card to share afterwards. The hosts run everything from
+`/admin`, including a photo grid to moderate the gallery from a phone during the party.
 
 Built with Next.js 16 (App Router), React 19 and TypeScript; deployed on Vercel with Upstash Redis and Vercel Blob.
 
