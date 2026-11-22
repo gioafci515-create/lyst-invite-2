@@ -11,6 +11,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (isSealed(row)) return new Response(`Sealed until ${row.openAt}`, { status: 403 });
   return serveMedia(row.file, {
     "Content-Disposition": `inline; filename="${row.file.name.replace(/[^\w.\- ]/g, "_")}"`,
-    "Cache-Control": "private, no-store",
+    // a stored file never changes under its id: the hosts' own browser may keep it for an hour, so the photo grid
+    // doesn't fetch every thumbnail again after each approve (still private: never a shared cache)
+    "Cache-Control": "private, max-age=3600",
   });
 }

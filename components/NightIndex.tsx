@@ -21,6 +21,7 @@ import gallery2 from "@/public/images/gallery2.png";
 import gallery3 from "@/public/images/gallery3.png";
 import shard from "@/public/images/shard.png";
 import { useMoments } from "@/lib/useMoments";
+import RecapShare from "./RecapShare";
 
 /** Approved event photography only. Crops are done with object-position; the images themselves are untouched. */
 const PHOTO = {
@@ -135,9 +136,9 @@ function Tonight() {
       { key: "voice", title: "Leave your voice", line: "Only the hosts will hear it.", href: ROUTE.voice, photo: "poster", module: "voice" },
       { key: "video", title: "Say it on film", line: `Up to ${spoken(VIDEO_MAX_SECONDS)}, for the hosts.`, href: ROUTE.video, photo: "stage", module: "video" },
       { key: "live", title: "Be part of the room", line: "Questions and votes the hosts open, live.", href: ROUTE.live, photo: "hall", module: "live" },
-      { key: "tasks", title: "Play the night", line: openCount ? `${openCount} open now.${done}` : done.trim() || "Small missions, one by one.", href: ROUTE.tasks, photo: "poster", module: "tasks" },
+      { key: "tasks", title: COPY.moments.title, line: openCount ? `${openCount} open now.${done}` : done.trim() || "Small missions, one by one.", href: ROUTE.tasks, photo: "poster", module: "tasks" },
       { key: "gallery", title: "See the night", line: "Approved photos and clips.", href: ROUTE.gallery, photo: "hall", module: "gallery" },
-      { key: "later", title: "Write for later", line: "Sealed until the day you pick, even for the hosts.", href: ROUTE.later, photo: "portrait", module: "later" },
+      { key: "later", title: COPY.letter.title, line: COPY.letter.row, href: ROUTE.later, photo: "portrait", module: "later" },
     ] as Row[]
   ).filter((r) => on(r.module) && (!lead || path(lead.href) !== r.href)); // the stage already covers its own destination
 
@@ -149,7 +150,7 @@ function Tonight() {
       [ROUTE.video, "Video", "video", "video"],
       [ROUTE.gallery, "Gallery", "image", "gallery"],
       [ROUTE.live, "Live room", "live", "live"],
-      [ROUTE.later, "For later", "note", "later"],
+      [ROUTE.later, COPY.letter.nav, "note", "later"],
     ] as [string, string, IconName, ModuleId, boolean?][]
   ).filter(([href, , , m]) => on(m) && (!lead || path(lead.href) !== href));
 
@@ -288,13 +289,7 @@ function GalleryLead({ items }: { items: GalleryItem[] | null }) {
         <p className={styles.leadLine}>
           {items === null ? "Photos and clips the hosts have approved." : count ? "Photos and clips from the room, approved by the hosts." : "Check back soon."}
         </p>
-        {count > 0 && (
-          <div className={styles.leadActions}>
-            <Link href={ROUTE.gallery} className={styles.leadCta} data-btn>
-              See all {count}
-            </Link>
-          </div>
-        )}
+        {/* no button here: the gallery's one way in on this page is "Open the gallery" above (and the bar's centre) */}
       </div>
     </article>
   );
@@ -364,10 +359,11 @@ function Yours() {
       <p className={styles.yoursText}>
         {parts.length > 0 && `You left ${parts.join(" and ")}.`} {tasksDone && `${collected} of ${tasks.length} tasks done.`}
       </p>
-      <p className={styles.yoursLinks}>
-        {parts.length > 0 && ev.enabled("gallery") && <Link href={ROUTE.gallery}>See yours in the gallery</Link>}
-        {tasksDone && <Link href={ROUTE.tasks}>Your tasks from the night</Link>}
-      </p>
+      {tasksDone && (
+        <p className={styles.yoursLinks}>
+          <Link href={ROUTE.tasks}>Your tasks from the night</Link>
+        </p>
+      )}
     </section>
   );
 }
@@ -377,8 +373,7 @@ function Memories({ gallery, recap }: { gallery: GalleryItem[] | null; recap: Re
   const on = (m?: ModuleId) => !m || ev.enabled(m);
   const keep = (
     [
-      { key: "forlater", title: "Write for later", line: "Sealed until the day you pick, even for the hosts.", href: ROUTE.later, photo: "portrait", module: "later" },
-      { key: "capsule", title: "Seal the time capsule", line: "Name the night’s archive and the day it opens. Only the hosts get both.", href: ROUTE.capsule, photo: "hall", module: "capsule" },
+      { key: "forlater", title: COPY.letter.title, line: COPY.letter.rowSealed, href: ROUTE.later, photo: "portrait", module: "later" },
     ] as Row[]
   ).filter((r) => on(r.module));
   // the server still accepts these after the event while the hosts keep them switched on
@@ -420,6 +415,7 @@ function Memories({ gallery, recap }: { gallery: GalleryItem[] | null; recap: Re
       {galleryOn && <GalleryLead items={items} />}
       <div className={styles.memoryBody}>
         <Yours />
+        <RecapShare approved={items} />
         <Verbs rows={galleryOn ? keep : [...keep, ...late]} label="Keep something" />
         {galleryOn && late.length > 0 && (
           <div className={styles.late}>

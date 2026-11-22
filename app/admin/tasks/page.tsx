@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import Link from "next/link";
 import type { Metadata } from "next";
 import { isAdmin } from "@/lib/auth";
 import { buildRows, getTaskState, TIMEZONE, TIMING_LIMITS, utcToZonedLocal, type TaskRow } from "@/lib/tasks";
 import { listSubs, pushConfigured } from "@/lib/push";
 import { getKV } from "@/lib/kv";
 import { createTask, deleteTask, removeSubscription, saveTaskStart, saveTaskTiming, sendTaskNow, sendTestToAll, startTasksNow, stopTasks, updateTask } from "../actions";
+import AdminHeader from "../AdminNav";
 import styles from "../admin.module.css";
 
 export const metadata: Metadata = { title: "Tasks — LYST admin", robots: { index: false } };
@@ -104,23 +104,7 @@ async function Panel() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.top}>
-        <div>
-          <p className={styles.mark}>LYST / admin</p>
-          <h1 className={styles.h1}>Tasks &amp; reminders</h1>
-        </div>
-        <div className={styles.actions}>
-          <Link className={styles.btnGhost} data-btn href="/admin">
-            RSVPs
-          </Link>
-          <Link className={styles.btnGhost} data-btn href="/admin/event">
-            Event
-          </Link>
-          <Link className={styles.btnGhost} data-btn href="/admin/live">
-            Live room
-          </Link>
-        </div>
-      </header>
+      <AdminHeader current="tasks" title="Tasks & reminders" />
 
       <section className={styles.stats}>
         <div>
@@ -279,7 +263,7 @@ async function Panel() {
         <ul className={styles.list}>
           {rows.map((r) => (
             <li key={r.id}>
-              <span>{r.title}</span> <a href={`/moments/${encodeURIComponent(r.id)}`}>{`${origin}/moments/${encodeURIComponent(r.id)}`}</a>
+              <span>{r.title}</span> <a href={`/tasks/${encodeURIComponent(r.id)}`}>{`${origin}/tasks/${encodeURIComponent(r.id)}`}</a>
             </li>
           ))}
         </ul>

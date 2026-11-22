@@ -16,12 +16,15 @@ const nextConfig: NextConfig = {
       ["/hub", "/programme"],
       ["/prepare", "/programme"],
       ["/respond", "/details"],
-      ["/participate", "/moments"],
-      ["/tasks", "/moments"],
+      ["/participate", "/tasks"],
+      // the tasks were called "moments" for a while; printed table cards may still carry those addresses
+      ["/moments", "/tasks"],
+      ["/moments/:id", "/tasks/:id"],
       ["/guestbook", "/voice"],
-      ["/later", "/for-later"],
-      // the letter lives in the live room again (its own rule: the hosts read it at once); the capsule has its own screen
-      ["/letter", "/live"],
+      // "for later", the guests' time capsule and the live room's letter became one letter (read tonight or sealed)
+      ["/later", "/letter"],
+      ["/for-later", "/letter"],
+      ["/capsule", "/letter"],
       ["/interact", "/live"],
       ["/remember", "/live"],
       ["/notifications", "/updates"],

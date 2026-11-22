@@ -6,6 +6,7 @@ import { isAdmin } from "@/lib/auth";
 import { getLive, ICONS } from "@/lib/live";
 import { pollTally } from "@/lib/contrib";
 import { addNotice, editNotice, removeNotice, saveAnnouncement, saveChallenge, savePoll } from "../actions";
+import AdminHeader from "../AdminNav";
 import styles from "../admin.module.css";
 
 /** what hosts read in the icon picker, instead of the icon's file name */
@@ -28,23 +29,7 @@ async function Editor() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.top}>
-        <div>
-          <p className={styles.mark}>LYST / admin</p>
-          <h1 className={styles.h1}>Live room</h1>
-        </div>
-        <div className={styles.actions}>
-          <Link className={styles.btnGhost} data-btn href="/admin">
-            RSVPs
-          </Link>
-          <Link className={styles.btnGhost} data-btn href="/admin/tasks">
-            Tasks
-          </Link>
-          <Link className={styles.btnGhost} data-btn href="/admin/contributions">
-            Contributions
-          </Link>
-        </div>
-      </header>
+      <AdminHeader current="live" title="Live room" />
 
       <div className={styles.grid}>
         <form action={saveAnnouncement} className={styles.panel}>

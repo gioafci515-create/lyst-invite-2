@@ -134,7 +134,7 @@ try {
     ok("Later puts it away", await until(() => c.page.ev(`!${POPUP}`), 2000));
     await c.close();
   }
-  for (const path of ["/camera", "/voice", "/moments"]) {
+  for (const path of ["/camera", "/voice", "/tasks"]) {
     const c = await open({ path, now: AT.duringPhotoTask, popup: true, wait: 7000 });
     ok(`no pop-up on ${path} (already doing a task, or looking at all of them)`, !(await c.page.ev(`!!${POPUP}`)));
     await c.close();
@@ -151,7 +151,7 @@ try {
     const c = await open({ path: "/", now: AT.duringPhotoTask, w: 1440, h: 900, mobile: false, wait: 6000 });
     const t = await c.page.ev(`document.querySelector('[data-nav-tasks]')?.textContent || ''`);
     ok("desktop, during: Tasks sits in the header itself, with how many are open", /^Tasks\s*1/.test(t), t);
-    ok("…and leads to the deck", (await c.page.ev(`document.querySelector('[data-nav-tasks]').getAttribute('href')`)) === "/moments");
+    ok("…and leads to the deck", (await c.page.ev(`document.querySelector('[data-nav-tasks]').getAttribute('href')`)) === "/tasks");
     await c.close();
     const b = await open({ path: "/", now: AT.rsvpOpen, w: 1440, h: 900, mobile: false, wait: 5500 });
     ok("desktop, before: no Tasks in the header (nothing can be open yet)", !(await b.page.ev(`!!document.querySelector('[data-nav-tasks]')`)));

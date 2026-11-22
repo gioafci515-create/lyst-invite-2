@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { approvedMedia, countByType, galleryItem } from "@/lib/contrib";
+import { approvedMedia, galleryItem, nightCounts } from "@/lib/contrib";
 import { EventSeed } from "@/lib/eventStore";
 import { getWire } from "@/lib/serverEvent";
 import HomeView, { type GalleryItem, type Recap } from "@/components/HomeView";
@@ -16,16 +16,10 @@ async function galleryPreview(): Promise<GalleryItem[]> {
   }
 }
 
-/** What the night left behind, counted on the server: approved photos and clips, voices, letters. Never fails the page. */
-async function recap(gallery: GalleryItem[]): Promise<Recap | null> {
+/** What the night left behind, counted on the server (the story card counts the same way). Never fails the page. */
+async function recap(): Promise<Recap | null> {
   try {
-    const c = await countByType();
-    return {
-      photos: gallery.filter((g) => g.kind === "photo").length,
-      clips: gallery.filter((g) => g.kind === "video").length,
-      voices: c.voice ?? 0,
-      letters: (c.letter ?? 0) + (c.later ?? 0) + (c.forlater ?? 0),
-    };
+    return await nightCounts();
   } catch {
     return null;
   }
@@ -34,7 +28,7 @@ async function recap(gallery: GalleryItem[]): Promise<Recap | null> {
 async function Loaded() {
   const wire = await getWire();
   const gallery = wire.phase === "after" && wire.modules.gallery ? await galleryPreview() : null;
-  const counts = wire.phase === "after" ? await recap(gallery ?? (await galleryPreview())) : null;
+  const counts = wire.phase === "after" ? await recap() : null;
   return (
     <EventSeed wire={wire}>
       <HomeView gallery={gallery} recap={counts} />

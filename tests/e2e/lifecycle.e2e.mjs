@@ -71,7 +71,8 @@ console.log("\n--- three phases");
 for (const [name, scn, status, h1, tabs] of [
   ["before", "rsvpOpen", /days to go|tomorrow|today/i, /UN\/\s*FOLD\s*2026/, "Home|RSVP|Open camera|Programme|Menu"],
   ["during", "duringNoTask", /live · ends 00:30/i, /tonight/i, /^Home\|\d*Tasks\|Open camera(, a photo task is open)?\|Live\|Menu$/],
-  ["after", "after", /memories open/i, /memories/i, "Home|Gallery|Open camera|For later|Menu"],
+  // after the event the camera only says "Closed.": the round centre button opens the gallery instead
+  ["after", "after", /memories open/i, /memories/i, "Home|Programme|Open the gallery|Letter|Menu"],
 ]) {
   const c = await open({ now: AT[scn] });
   const bar = await barText(c.page);
@@ -129,7 +130,8 @@ for (const [label, scn] of [["closed, before the event", "rsvpClosedBefore"], ["
   const header = (await headerCta(c.page)).trim();
   const bar = await barText(c.page);
   const all = await c.page.ev("document.body.innerText");
-  ok(`${label}: header no longer offers RSVP (context button: ${scn === "after" ? "Gallery" : "none"})`, scn === "after" ? header === "Gallery" : header === "", header);
+  // after the event the gallery has the bar's centre and one button in the page: no third way in from the header
+  ok(`${label}: header no longer offers RSVP (and no context button)`, header === "", header);
   ok(`${label}: bottom bar has no RSVP tab`, !/RSVP/.test(bar), bar);
   if (scn === "rsvpClosedBefore") {
     const rsvpText = await text(c.page, "#rsvp");
@@ -137,8 +139,21 @@ for (const [label, scn] of [["closed, before the event", "rsvpClosedBefore"], ["
     ok(`${label}: closed copy names the real deadline`, /12 November/.test(rsvpText));
   } else ok(`${label}: no RSVP section on the home page`, !(await c.page.ev("!!document.getElementById('rsvp')")));
   ok(`${label}: no "Claim a position" / "Reply by" / "Claim your place" anywhere`, !/claim a position|reply by|confirm your place|claim your place/i.test(all), (all.match(/claim a position|reply by|confirm your place|claim your place/gi) || []).join(","));
-  const menu = await c.page.ev(`(() => { [...document.querySelectorAll('${BAR} button')].find(b=>b.textContent.includes('Menu')).click(); return [...document.querySelectorAll('[role=dialog] a')].map(a=>a.textContent.trim()); })()`);
-  ok(`${label}: menu sheet does not list RSVP`, !menu.includes("RSVP"), menu.join(","));
+  await c.page.ev(`[...document.querySelectorAll('${BAR} button')].find(b=>b.textContent.includes('Menu')).click()`);
+  // the sheet renders on the next frame: read it once it is there (reading in the same tick saw an empty list)
+  await sleep(500);
+  const menu = await c.page.ev(`[...document.querySelectorAll('[role=dialog] a')].map(a=>a.textContent.trim())`);
+  ok(`${label}: menu sheet does not list RSVP (and is really open)`, menu.length > 0 && !menu.includes("RSVP"), menu.join(","));
+  if (scn === "after") {
+    const sheet = menu;
+    ok(`${label}: menu sheet drops "Your details" and what only leads to "Closed." (camera, live room)`, !sheet.includes("Your details") && !sheet.includes("Camera") && !sheet.includes("Live room") && sheet.includes("Gallery") && sheet.includes("Letter"), sheet.join(","));
+    await c.page.ev(`document.querySelector('[role=dialog] button[aria-label="Close menu"]')?.click()`);
+    await sleep(400);
+    const g = await c.page.ev(`[...document.querySelectorAll('a[href="/gallery"]')].filter(a => a.getClientRects().length && !a.closest('[role=dialog]')).map(a => a.closest('nav[aria-label="Quick navigation"]') ? 'bar' : a.closest('main') ? 'main' : 'other').join(',')`);
+    // (the page's button only appears once something is approved: never a button into an empty gallery)
+    const ways = g.split(",").filter(Boolean);
+    ok(`${label}: the gallery has at most two ways in on home: the bar's centre and one button in the page`, ways.filter((w) => w === "bar").length === 1 && ways.filter((w) => w === "main").length <= 1 && !ways.includes("other"), g);
+  }
   await c.close();
   const d = await open({ now: AT[scn], path: "/details" });
   ok(`${label}: details screen is disabled and says Closed`, /Closed/.test(await text(d.page, "#details")) && (await d.page.ev(`[...document.querySelectorAll('#details button')].filter(b=>/confirm response|update response/i.test(b.textContent)).every(b=>b.disabled)`)));
@@ -195,10 +210,10 @@ const ROUTE_TITLES = [
   ["/voice", /voice guestbook/i],
   ["/video", /video message/i],
   ["/live", /live room/i],
-  ["/for-later", /leave something for later/i],
+  ["/letter", /write a letter/i],
   ["/gallery", /gallery/i],
   ["/details", /your details/i],
-  ["/moments", /tasks/i],
+  ["/tasks", /tasks/i],
   ["/updates", /updates/i],
   ["/programme", /programme/i],
 ];
@@ -215,7 +230,7 @@ for (const [path, title] of ROUTE_TITLES) {
   }
   await c.close();
 }
-for (const [hash, to] of [["#voice", "/voice"], ["#video", "/video"], ["#live", "/live"], ["#later", "/for-later"], ["#gallery", "/gallery"], ["#capsule", "/capsule"], ["#details", "/details"], ["#camera", "/camera"], ["#tasks", "/moments"], ["#updates", "/updates"], ["#hub", "/programme"]]) {
+for (const [hash, to] of [["#voice", "/voice"], ["#video", "/video"], ["#live", "/live"], ["#later", "/letter"], ["#gallery", "/gallery"], ["#capsule", "/letter"], ["#details", "/details"], ["#camera", "/camera"], ["#tasks", "/tasks"], ["#updates", "/updates"], ["#hub", "/programme"]]) {
   const c = await open({ path: "/" + hash, now: AT.duringNoTask, wait: 4500 });
   const at = await c.page.ev("location.pathname + location.hash");
   ok(`old link /${hash} forwards to ${to}`, at === to, at);
@@ -229,7 +244,7 @@ for (const [hash, to] of [["#voice", "/voice"], ["#video", "/video"], ["#live", 
   ok("/#programme stays on the invitation before the event", (await b.page.ev("location.pathname === '/' && !!document.getElementById('programme')")) === true);
   await b.close();
 }
-for (const [from, to] of [["/guestbook", "/voice"], ["/later", "/for-later"], ["/letter", "/live"], ["/hub", "/programme"], ["/respond", "/details"], ["/notifications", "/updates"], ["/interact", "/live"]]) {
+for (const [from, to] of [["/guestbook", "/voice"], ["/later", "/letter"], ["/for-later", "/letter"], ["/capsule", "/letter"], ["/hub", "/programme"], ["/respond", "/details"], ["/notifications", "/updates"], ["/interact", "/live"]]) {
   const r = await fetch(ORIGIN + from, { redirect: "manual" });
   ok(`old address ${from} redirects to ${to}`, r.status >= 300 && r.status < 400 && new URL(r.headers.get("location"), ORIGIN).pathname === to, `${r.status} ${r.headers.get("location")}`);
 }
@@ -257,7 +272,7 @@ for (const [scn, label] of [["duringVoiceTask", "during"], ["after", "after"], [
     await c.page.ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.includes('Tonight')).click()`);
     await sleep(300);
     const items = await c.page.ev(`[...document.querySelectorAll('header nav ul:not([hidden]) a')].map(a => a.getAttribute('href'))`);
-    ok("desktop: the Tonight menu opens and lists every other feature of the night (Tasks is in the header itself)", ["/camera", "/voice", "/video", "/live"].every((h) => items.includes(h)) && (await c.page.ev(`!!document.querySelector('header nav > a[href="/moments"]')`)), items.join(","));
+    ok("desktop: the Tonight menu opens and lists every other feature of the night (Tasks is in the header itself)", ["/camera", "/voice", "/video", "/live"].every((h) => items.includes(h)) && (await c.page.ev(`!!document.querySelector('header nav > a[href="/tasks"]')`)), items.join(","));
     await c.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await sleep(200);
     ok("desktop: Escape closes the Tonight menu", (await c.page.ev(`document.querySelectorAll('header nav ul:not([hidden])').length`)) === 0);
@@ -377,7 +392,7 @@ console.log("\n--- disabled modules are gated on the server (real config, cold c
   const ROOT = new URL("../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
   const KV = ROOT + "data/kv.json";
   const backup = fs.existsSync(KV) ? fs.readFileSync(KV) : null;
-  const OFF = ["voice", "video", "gallery", "later", "capsule"];
+  const OFF = ["voice", "video", "gallery", "later"];
   try {
     const db = backup ? JSON.parse(backup.toString()) : {};
     db["event:config"] = { ...(db["event:config"] ?? {}), override: "during", modules: Object.fromEntries(OFF.map((m) => [m, false])) };

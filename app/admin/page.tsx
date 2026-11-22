@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { isAdmin } from "@/lib/auth";
 import { listRsvps } from "@/lib/store";
-import { logout, removeResponse } from "./actions";
+import { removeResponse } from "./actions";
+import AdminHeader from "./AdminNav";
 import styles from "./admin.module.css";
 
 export const metadata: Metadata = { title: "Admin — LYST", robots: { index: false, follow: false } };
@@ -16,32 +17,7 @@ async function Dashboard() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.top}>
-        <div>
-          <p className={styles.mark}>LYST / admin</p>
-          <h1 className={styles.h1}>Responses</h1>
-        </div>
-        <div className={styles.actions}>
-          <a className={styles.btnGhost} data-btn href="/admin/event">
-            Event
-          </a>
-          <a className={styles.btnGhost} data-btn href="/admin/tasks">
-            Tasks
-          </a>
-          <a className={styles.btnGhost} data-btn href="/admin/live">
-            Live room
-          </a>
-          <a className={styles.btnGhost} data-btn href="/admin/contributions">
-            Contributions
-          </a>
-          <a className={styles.btnGhost} data-btn href="/admin/export">
-            Export CSV
-          </a>
-          <form action={logout}>
-            <button className={styles.btnGhost}>Sign out</button>
-          </form>
-        </div>
-      </header>
+      <AdminHeader current="rsvps" title="Responses" />
 
       <section className={styles.stats}>
         <div>
@@ -83,18 +59,18 @@ async function Dashboard() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td>{new Date(r.createdAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</td>
-                  <td>{r.name}</td>
-                  <td>
+                  <td data-label="Received">{new Date(r.createdAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</td>
+                  <td data-label="Name">{r.name}</td>
+                  <td data-label="Email">
                     <a href={`mailto:${r.email}`}>{r.email}</a>
                   </td>
-                  <td>
+                  <td data-label="Response">
                     <span className={r.attending === "accept" ? styles.yes : styles.no}>{r.attending}</span>
                   </td>
-                  <td>{r.attending === "accept" ? (r.guests ?? 1) : "—"}</td>
-                  <td>{r.companion || "—"}</td>
-                  <td>{r.meal || "—"}</td>
-                  <td>{[r.dietary, r.requests].filter(Boolean).join(" · ") || "—"}</td>
+                  <td data-label="Guests">{r.attending === "accept" ? (r.guests ?? 1) : "—"}</td>
+                  <td data-label="Companion">{r.companion || "—"}</td>
+                  <td data-label="Meal">{r.meal || "—"}</td>
+                  <td data-label="Dietary / requests">{[r.dietary, r.requests].filter(Boolean).join(" · ") || "—"}</td>
                   <td>
                     <form action={removeResponse}>
                       <input type="hidden" name="id" value={r.id} />

@@ -111,8 +111,8 @@ try {
     ["voice", "/voice", AT.duringNoTask, media],
     ["video", "/video", AT.duringNoTask, media],
     ["live-room", "/live", AT.duringNoTask, {}],
-    ["tasks", "/moments", AT.duringPhotoTask, {}],
-    ["for-later", "/for-later", AT.duringNoTask, {}],
+    ["tasks", "/tasks", AT.duringPhotoTask, {}],
+    ["for-later", "/letter", AT.duringNoTask, {}],
     ["details", "/details", AT.duringNoTask, { init: replied }],
   ];
   for (const [name, path, now, extra] of screens) {

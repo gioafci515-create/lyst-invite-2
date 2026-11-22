@@ -37,7 +37,7 @@ try {
 
   console.log("\n--- validation");
   await setVal("input[name=endsAt]", "2026-11-14T18:00");
-  await submit("form[action] ");
+  await submit('form[aria-label="Event settings"]');
   t = await body();
   ok("an end before the start is refused with an explanation and nothing is saved", /end must be after the start/i.test(t) && (await ev()).endsAt === "2026-11-14T23:30:00.000Z");
 
@@ -59,7 +59,7 @@ try {
 
   await go("/admin/event");
   await p.ev(`document.querySelector('input[name=m_video]').click(); document.querySelector('input[name=m_gallery]').click();`);
-  await submit("form[action] ");
+  await submit('form[aria-label="Event settings"]');
   e = await ev();
   ok("switching features off saves and the server reports them disabled", e.modules.video === false && e.modules.gallery === false && e.modules.camera === true, JSON.stringify(e.modules));
   const home = await fetch(ORIGIN + "/api/contribute", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "video", name: "t", text: "", meta: {} }) });
@@ -68,7 +68,7 @@ try {
   await go("/admin/event");
   ok("the camera roll size is shown (24 by default)", (await p.ev(`document.querySelector('input[name=cameraFrames]').value`)) === "24");
   await setVal("input[name=cameraFrames]", "12");
-  await submit("form[action] ");
+  await submit('form[aria-label="Event settings"]');
   e = await ev();
   ok("the camera roll size saves and guests get it from the server", e.cameraFrames === 12, String(e.cameraFrames));
 
@@ -114,7 +114,7 @@ try {
   console.log("\n--- tasks after the end are called out");
   await go("/admin/event");
   await setVal("input[name=endsAt]", "2026-11-14T19:30");
-  await submit("form[action] ");
+  await submit('form[aria-label="Event settings"]');
   await go("/admin/event");
   ok("tasks scheduled after the end produce a visible warning (they no longer silently extend the evening)", /scheduled after the event ends/i.test(await body()));
 

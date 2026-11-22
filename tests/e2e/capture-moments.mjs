@@ -55,10 +55,10 @@ try {
   });
   await shoot("during-04-next-at", { path: "/programme", now: AT.duringPhotoTask, init: twoDone, vps: [SMALL, PHONE] });
   await shoot("during-05-home-camera-dot", { path: "/", now: AT.duringPhotoTask, vps: [SMALL, PHONE] });
-  await shoot("during-06-moments-deck", { path: "/moments", now: AT.duringPhotoTask, vps: [SMALL, PHONE, DESK] });
-  await shoot("during-07-moments-collected", { path: "/moments", now: AT.duringNoTask, init: twoDone, vps: [PHONE, DESK] });
-  await shoot("during-08-moment-locked", { path: "/moments/hands", now: AT.duringPhotoTask, vps: [PHONE] });
-  await shoot("during-09-moment-open", { path: "/moments/frames", now: AT.duringPhotoTask, vps: [PHONE] });
+  await shoot("during-06-moments-deck", { path: "/tasks", now: AT.duringPhotoTask, vps: [SMALL, PHONE, DESK] });
+  await shoot("during-07-moments-collected", { path: "/tasks", now: AT.duringNoTask, init: twoDone, vps: [PHONE, DESK] });
+  await shoot("during-08-moment-locked", { path: "/tasks/hands", now: AT.duringPhotoTask, vps: [PHONE] });
+  await shoot("during-09-moment-open", { path: "/tasks/frames", now: AT.duringPhotoTask, vps: [PHONE] });
   await shoot("during-10-camera-strip", {
     path: "/camera?task=frames",
     now: AT.duringPhotoTask,
@@ -71,9 +71,9 @@ try {
   });
   await shoot("during-11-voice-prompt", { path: "/voice?task=voice", now: AT.duringNoTask, vps: [SMALL, PHONE, DESK] });
   // before and after
-  await shoot("before-01-moments-face-down", { path: "/moments", now: AT.rsvpOpen, vps: [PHONE, DESK] });
+  await shoot("before-01-moments-face-down", { path: "/tasks", now: AT.rsvpOpen, vps: [PHONE, DESK] });
   await shoot("before-02-details-no-card", { path: "/details", now: AT.rsvpOpen, vps: [PHONE] });
-  await shoot("after-01-moments-keepsake", { path: "/moments", now: AT.after, init: twoDone, vps: [PHONE, DESK] });
+  await shoot("after-01-moments-keepsake", { path: "/tasks", now: AT.after, init: twoDone, vps: [PHONE, DESK] });
   // the hosts: one address per moment for table cards
   await shoot("admin-01-qr-links", {
     path: "/admin/login",

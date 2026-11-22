@@ -271,9 +271,12 @@
   margin: 0;
   cursor: pointer;
 }
+/* the chosen answer inverts the chapter's own colours: ink on paper by day, paper on ink at night (a fixed ink fill
+   vanished into the night's dark fields) */
 .option:has(input:checked) {
-  background: var(--ink);
-  color: var(--cream);
+  background: var(--fg);
+  color: var(--raised);
+  border-color: var(--fg);
 }
 .option:has(input:focus-visible) {
   outline: 3px solid var(--red);
@@ -479,34 +482,6 @@
 .sealed .secondary:focus-visible {
   outline-color: var(--acid);
 }
-/* the sealed time capsule: the days left, set large, in the event's display cut */
-.capsuleCount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 14px;
-  font-family: var(--f-grotesk);
-  font-weight: 700;
-  font-size: 18px;
-}
-.capsuleDays {
-  font-family: var(--f-mark);
-  font-size: clamp(88px, 22vw, 168px);
-  line-height: 0.82;
-  letter-spacing: -0.06em;
-  font-variant-numeric: tabular-nums;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .capsuleDays {
-    animation: capsule-days 900ms var(--ease-arrive) 200ms both;
-  }
-}
-@keyframes capsule-days {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-}
 .countdown {
   font-family: var(--f-grotesk);
   font-size: 28px;
@@ -533,45 +508,6 @@
     transform: rotate(-8deg) scale(1);
     opacity: 1;
   }
-}
-
-/* ---------- capsule: what's inside so far ---------- */
-/* a short list on a phone, one row of five on a wider screen */
-.inside {
-  display: grid;
-  grid-template-columns: 1fr;
-  border: 1px solid var(--rule);
-  background: var(--raised);
-}
-.inside div {
-  padding: 10px 14px;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  border-bottom: 1px solid rgba(10, 10, 10, 0.2);
-}
-.inside div:last-child {
-  border-bottom: 0;
-}
-@media (min-width: 600px) {
-  .inside {
-    grid-template-columns: repeat(5, 1fr);
-  }
-  .inside div {
-    flex-direction: column;
-    gap: 4px;
-    border-bottom: 0;
-    border-right: 1px solid rgba(10, 10, 10, 0.2);
-  }
-  .inside div:last-child {
-    border-right: 0;
-  }
-}
-.inside b {
-  font-family: var(--f-grotesk);
-  font-size: 28px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- live room ---------- */

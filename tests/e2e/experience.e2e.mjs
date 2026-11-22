@@ -1,7 +1,7 @@
 // The before / after experience and "for later": the teaser, the ending, the sealed messages, the old routes and the
 // copy. Uses the LOCAL store only (data/kv.json), restored at the end.
 import fs from "node:fs";
-import { AT, ORIGIN, open, reporter, sleep, text } from "./helpers.mjs";
+import { AT, ORIGIN, open, reporter, seedStorage, sleep, text } from "./helpers.mjs";
 
 const { ok, done } = reporter();
 const ROOT = new URL("../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -79,7 +79,14 @@ try {
     const recap = await c.page.ev(`[...document.querySelectorAll('[aria-labelledby=recap-title] li')].map(l => l.textContent.trim()).join('|')`);
     ok("the recap shows only real counts above zero: 1 photo, 2 voices", recap === "1 photo|2 voices", recap);
     ok("the gallery lead opens a gallery that has something in it", await c.page.ev(`!!document.querySelector('main a[href="/gallery"]')`));
+    ok("the story card: a preview of the card and 'Save image'", await c.page.ev(`(() => { const s = document.querySelector('[data-recap-card]'); const a = s && [...s.querySelectorAll('a')].find(x => /Save image/.test(x.textContent)); return !!s && s.querySelector('img').getAttribute('src').startsWith('/api/recap') && !!a && a.hasAttribute('download'); })()`));
     await c.close();
+    // the card itself: a 9:16 PNG drawn on the server, after the event only
+    const png = Buffer.from(await (await fetch(ORIGIN + "/api/recap")).arrayBuffer());
+    ok("the story card is a 1080x1920 PNG", png.subarray(1, 4).toString() === "PNG" && png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1920, `${png.length} bytes`);
+    const mine = await open({ path: "/", wait: 5000, init: seedStorage({ lyst_mine: JSON.stringify([{ id: "p1", key: "0".repeat(32), kind: "photo", at: "2026-11-14T21:00:00.000Z" }]) }) });
+    ok("a phone whose own photo was approved puts that photo on its card", (await mine.page.ev(`document.querySelector('[data-recap-card] img')?.getAttribute('src')`)) === "/api/recap?photo=p1");
+    await mine.close();
 
     setConfig({ thankYou: "Thank you for editing the ending with us." });
     const d2 = db();
@@ -93,10 +100,12 @@ try {
     ok("zero photos, clips and letters are not shown", (await e.page.ev(`[...document.querySelectorAll('[aria-labelledby=recap-title] li')].map(l => l.textContent.trim()).join('|')`)) === "1 voice");
     await e.close();
     setConfig({ override: null, thankYou: "" });
+    const early = await fetch(ORIGIN + "/api/recap");
+    ok("before the event there is no story card", early.status === 404, String(early.status));
   }
 
-  /* ------------------------------------------------------------------ 3. for later */
-  console.log("\n--- 3. for later: sealed until its day, even for the hosts");
+  /* ------------------------------------------------------------------ 3. the letter: read tonight, or sealed until its day */
+  console.log("\n--- 3. the letter: read tonight, or sealed until its day (even for the hosts)");
   {
     const d = db();
     d.contribs = {
@@ -105,10 +114,10 @@ try {
       old3: row("old3", "capsule", { text: "Old capsule name", meta: { unlock: "2027-11-14" } }),
     };
     saveDb(d);
-    // three privacy models, kept distinct: the unsealed message for later is retired ("for later" seals it, hosts
-    // included); the letter (the hosts read it at once) and the time capsule (a name and a day) are accepted again
+    // one letter, two rules (each still its own type): "letter" the hosts read at once, "forlater" sealed until its day.
+    // The unsealed message for later and the guests' capsule are retired; what is stored stays readable.
     const oldLater = await post({ type: "later", name: "t", text: "new" });
-    ok(`a new unsealed "later" is no longer accepted: it points to "Leave something for later"`, oldLater.status === 410 && /Leave something for later/.test(oldLater.body.error ?? ""), `${oldLater.status}`);
+    ok(`a new unsealed "later" is no longer accepted: it points to the letter`, oldLater.status === 410 && /letter/.test(oldLater.body.error ?? ""), `${oldLater.status}`);
     // the letter keeps the live room's hours (it lives there): refused before the night, accepted during it
     const earlyLetter = await post({ type: "letter", name: "Bea", text: "Too early." });
     ok("a letter before the night is refused (the live room isn't open yet)", earlyLetter.status === 403 || earlyLetter.status === 400, `${earlyLetter.status}`);
@@ -119,9 +128,7 @@ try {
     ok("an empty letter is refused", (await post({ type: "letter", name: "Bea", text: "" })).status === 400);
     setConfig({ override: null });
     const capsule = await post({ type: "capsule", name: "", text: "UN/FOLD, opened", meta: { unlock: "2027-11-14" } });
-    ok("a time capsule (a name and a day) is accepted", capsule.status === 200, JSON.stringify(capsule.body));
-    ok("a capsule day before the event is over is refused", (await post({ type: "capsule", name: "", text: "Too soon", meta: { unlock: "2026-11-14" } })).status === 400);
-    ok("a capsule without a day is refused", (await post({ type: "capsule", name: "", text: "No day" })).status === 400);
+    ok("a new guest capsule is no longer accepted: it points to the letter", capsule.status === 410 && /letter/.test(capsule.body.error ?? ""), `${capsule.status}`);
     const sealed = await post({ type: "forlater", name: "Ada", text: "Open me in 2027.", meta: { openAt: "2027-11-14" } });
     ok("something for later is accepted", sealed.status === 200, JSON.stringify(sealed.body));
     const stored = Object.values(db().contribs).find((r) => r.type === "forlater");
@@ -135,10 +142,14 @@ try {
     let t = await a.go("/admin/contributions");
     ok("admin: sealed content is not readable", !/Open me in 2027\.|No day picked\./.test(t) && !/>Ada</.test(await a.page.ev("document.body.innerHTML")));
     ok("admin: the new letter is readable at once, as its rule says", /A letter the hosts can read tonight\./.test(t));
-    ok("admin: only the count and 'Sealed until <date>'", /2 sealed for later/.test(t) && /Sealed until 14 November 2027/.test(t), (t.match(/\d+ sealed for later[^.]*/) || [""])[0]);
+    ok("admin: sealed letters show only that they are sealed and until when", /2 letters are sealed/.test(t) && /Sealed until 14 November 2027/.test(t), (t.match(/\d+ letters? (is|are) sealed[^.]*/) || [""])[0]);
+    t = await a.go("/admin/contributions?show=letters");
+    ok("admin Letters: one filter for every kind of letter, with whether it can be read now", /Can you read it\?/i.test(t) && /Read now/.test(t) && /Sealed until 14 November 2027/.test(t) && /An old live-room letter/.test(t) && /Old capsule name/.test(t));
+    t = await a.go("/admin/contributions");
     ok("admin: old letters, messages for later and capsules are still listed as they are", /An old live-room letter, readable as always\./.test(t) && /An old message for later, readable as always\./.test(t) && /Old capsule name/.test(t));
     t = await a.go("/admin/capsule");
-    ok("admin archive: what's sealed, how many, when it opens", /Sealed for later/.test(t) && /14 November 2027/.test(t) && /\b2\b/.test(t));
+    ok("admin time capsule: what's sealed, how many, when it opens", /Time capsule/.test(t) && /14 November 2027/.test(t) && /\b2\b/.test(t));
+    ok("admin time capsule: names guests gave the old capsule stay readable", /Old capsule name/.test(t));
     const id = Object.values(db().contribs).find((r) => r.text === "Open me in 2027.").id;
     const d2 = db();
     d2.contribs[id].file = { name: "x.png", mime: "image/png", size: 1, local: "00000000-0000-0000-0000-000000000002" };
@@ -149,25 +160,35 @@ try {
     d3.contribs[id].openAt = "2026-01-01T00:00:00.000Z";
     saveDb(d3);
     t = await a.go("/admin/contributions");
-    ok("after its day: it appears in contributions with its content", /Open me in 2027\./.test(t) && /1 sealed for later/.test(t));
+    ok("after its day: it appears in contributions with its content", /Open me in 2027\./.test(t) && /1 letter is sealed/.test(t));
     await a.close();
   }
 
   /* ------------------------------------------------------------------ 4. routes and copy */
   console.log("\n--- 4. old routes, copy");
   {
-    for (const [from, to] of [["/later", "/for-later"], ["/letter", "/live"]]) {
+    for (const [from, to] of [["/later", "/letter"], ["/for-later", "/letter"], ["/capsule", "/letter"], ["/interact", "/live"]]) {
       const r = await fetch(ORIGIN + from, { redirect: "manual" });
       ok(`${from} redirects to ${to}`, r.status >= 300 && r.status < 400 && new URL(r.headers.get("location"), ORIGIN).pathname === to, `${r.status} ${r.headers.get("location")}`);
     }
-    const cap = await fetch(ORIGIN + "/capsule", { redirect: "manual" });
-    ok("/capsule is its own screen again", cap.status === 200, String(cap.status));
-    const f = await open({ path: "/for-later", now: AT.rsvpOpen, wait: 4500 });
-    ok("/for-later: one screen with text, an optional photo and an open date (a year after the event by default)", /Leave something for later/.test(await text(f.page, "h1")) && (await f.page.ev(`!!document.querySelector('#later-text') && document.querySelector('input[type=date]').value === '2027-11-14' && [...document.querySelectorAll('button')].some(b => /Add a photo/.test(b.textContent))`)));
-    ok("/for-later says nobody can read it before its day, the hosts included", /not even they can read it before 14 November 2027/.test(await body(f)));
+    const kept = await fetch(ORIGIN + "/for-later?task=note", { redirect: "manual" });
+    ok("an old task link keeps its task on the way", new URL(kept.headers.get("location") ?? "/", ORIGIN).search === "?task=note", kept.headers.get("location"));
+    const f = await open({ path: "/letter", now: AT.rsvpOpen, wait: 4500 });
+    ok("/letter before the night: one screen with text, an optional photo and an open date (a year after the event by default)", /Write a letter/.test(await text(f.page, "h1")) && (await f.page.ev(`!!document.querySelector('#letter-text') && document.querySelector('input[type=date]').value === '2027-11-14' && [...document.querySelectorAll('button')].some(b => /Add a photo/.test(b.textContent))`)));
+    ok("…only sealed until a day (the hosts read letters tonight only while the night is on), and it says so", !(await f.page.ev(`!!document.querySelector('[data-letter-when]')`)) && /not even they can read it before 14 November 2027/.test(await body(f)));
     await f.close();
+    // the note task ("sealed and revealed a year from now") is done on this phone, so nothing points the letter at "sealed"
+    const g = await open({ path: "/letter", now: AT.duringNoTask, init: seedStorage({ lyst_task_progress: JSON.stringify({ note: 1 }) }), wait: 4500 });
+    ok("/letter during the night: write, then choose 'Tonight' or 'Sealed until a day' (tonight first)", (await g.page.ev(`document.querySelector('[data-letter-when]')?.dataset.letterWhen`)) === "tonight" && !(await g.page.ev(`!!document.querySelector('input[type=date]')`)));
+    await g.page.ev(`[...document.querySelectorAll('[data-letter-when] label')].find(l => /Sealed/.test(l.textContent)).click()`);
+    await sleep(300);
+    ok("…choosing 'sealed' brings the day to pick and the sealed promise", (await g.page.ev(`!!document.querySelector('input[type=date]')`)) && /Nobody can read it before 14 November 2027, the hosts included/.test(await body(g)));
+    await g.close();
+    const n = await open({ path: "/letter?task=note", now: AT.duringNoTask, wait: 4500 });
+    ok("/letter from the note task: its prompt on top, and the letter starts sealed (the task asks for a note for later)", (await n.page.ev(`!!document.querySelector('[data-task-prompt=note]') && document.querySelector('[data-letter-when]')?.dataset.letterWhen === 'sealed'`)));
+    await n.close();
     const live = await open({ path: "/live", now: AT.duringNoTask, wait: 5000 });
-    ok("the live room has its own letter again (the hosts read it at once), and points to 'for later' for a sealed one", await live.page.ev(`(() => { const c = document.querySelector('[data-item=letter]'); return !!c && !!c.querySelector('textarea') && /read it right away/.test(c.textContent) && !!c.querySelector('a[href="/for-later"]'); })()`));
+    ok("the live room keeps no second letter: it points to the one letter", await live.page.ev(`(() => { const c = document.querySelector('[data-item=letter]'); return !!c && !c.querySelector('textarea') && !!c.querySelector('a[href="/letter"]'); })()`));
     await live.close();
     const h = await open({ path: "/", now: AT.rsvpOpen, wait: 5000 });
     const t = await h.page.ev("document.body.textContent"); // the words as written (labels are upper-cased by CSS)

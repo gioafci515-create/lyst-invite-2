@@ -95,7 +95,7 @@ try {
     ["the retired 'later'", await multipart("later"), 410],
   ];
   setCfg({ modules: {}, override: "during" });
-  refused.push(["a capsule with a file", await multipart("capsule", { unlock: "2027-11-14" }), 400]);
+  refused.push(["the retired guest capsule", await multipart("capsule", { unlock: "2027-11-14" }), 410]);
   refused.push(["a vote without a voter", await multipart("poll", { question: "q" }), 400]);
   setCfg({ modules: {}, override: "before" });
   refused.push(["a photo before the event", await multipart("photo"), 403]);

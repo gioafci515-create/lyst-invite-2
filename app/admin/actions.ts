@@ -47,6 +47,25 @@ export async function setMediaApproval(formData: FormData) {
   revalidatePath("/admin/contributions");
 }
 
+/** the photo grid: approve or hide every selected tile at once, then back to the same filters */
+export async function moderatePhotos(formData: FormData) {
+  await requireAdmin();
+  const { setApprovedMany } = await import("@/lib/contrib");
+  const ids = formData
+    .getAll("id")
+    .map(String)
+    .filter((id) => /^[\w-]{1,64}$/.test(id))
+    .slice(0, 500);
+  const approve = formData.get("approve") === "1";
+  const raw = String(formData.get("back") ?? "");
+  const back = raw.startsWith("/admin/photos") && !raw.includes("//") ? raw : "/admin/photos";
+  const n = ids.length ? await setApprovedMany(ids, approve) : 0;
+  revalidatePath("/admin/photos");
+  revalidatePath("/admin/contributions");
+  const msg = n === 0 ? "Nothing was selected." : `${n} ${n === 1 ? "item" : "items"} ${approve ? "approved: now in the gallery" : "hidden from the gallery"}.`;
+  redirect(`${back}${back.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
+}
+
 const line = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
 
 export async function saveAnnouncement(formData: FormData) {
@@ -277,7 +296,8 @@ export async function saveEventSettings(formData: FormData) {
   await requireAdmin();
   const { zonedToUtc } = await import("@/lib/tasks");
   const { getEventConfig, saveEventConfig } = await import("@/lib/eventConfig");
-  const { resolveConfig, MODULE_IDS } = await import("@/lib/eventState");
+  const { resolveConfig } = await import("@/lib/eventState");
+  const { HOST_SWITCHES } = await import("@/lib/sections");
   const { config } = await getEventConfig();
 
   const parse = (name: string) => zonedToUtc(String(formData.get(name) ?? ""), config.timezone);
@@ -288,7 +308,8 @@ export async function saveEventSettings(formData: FormData) {
   if (endsAt.getTime() <= startsAt.getTime()) return eventBack("err", "The end must be after the start. Nothing was saved.");
 
   const override = String(formData.get("override") ?? "");
-  const modules = Object.fromEntries(MODULE_IDS.map((id) => [id, formData.get(`m_${id}`) === "on"]));
+  // only the switches the page shows; anything else (the retired capsule switch) keeps what is stored
+  const modules = { ...config.modules, ...Object.fromEntries(HOST_SWITCHES.map((id) => [id, formData.get(`m_${id}`) === "on"])) };
   const framesRaw = String(formData.get("cameraFrames") ?? "").trim();
   const cameraFrames = framesRaw === "" ? config.cameraFrames : Number(framesRaw);
   const thankYouRaw = formData.get("thankYou");

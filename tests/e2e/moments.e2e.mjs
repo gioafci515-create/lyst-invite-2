@@ -1,5 +1,5 @@
 // Moments (the night's tasks): the live card, the moment inside the camera, no "late" for guests but late data kept,
-// the reminder question after the first moment, /moments/<id> and the old /tasks address. The clock and the event
+// the reminder question after the first moment, /tasks/<id> and the old /moments addresses. The clock and the event
 // phase are the test browser's (lib helpers); submissions are answered inside the browser, nothing is written.
 import fs from "node:fs";
 import { AT, FAKE_MEDIA, ORIGIN, clickByName, open, reporter, seedStorage, sleep } from "./helpers.mjs";
@@ -48,7 +48,7 @@ try {
     ok("its action opens the camera with the moment attached", (await c.page.ev(`document.querySelector('[data-live-card] a').getAttribute('href')`)) === "/camera?task=frames");
     await c.close();
   }
-  for (const path of ["/", "/camera", "/voice", "/video", "/for-later", "/moments"]) {
+  for (const path of ["/", "/camera", "/voice", "/video", "/letter", "/tasks"]) {
     const c = await open({ path, now: AT.duringPhotoTask, wait: 5500 });
     ok(`during: no live card on ${path} (the moment lives in that screen, or home's lead card shows it)`, (await card(c)) === "");
     await c.close();
@@ -97,7 +97,7 @@ try {
 
   /* ------------------------------------------------------------------ 3. no "late" for guests, late data kept */
   console.log("\n--- 3. no 'late' in the guest UI; the late data is still sent");
-  for (const path of ["/", "/moments", "/details", "/camera?task=hands", "/voice?task=voice"]) {
+  for (const path of ["/", "/tasks", "/details", "/camera?task=hands", "/voice?task=voice"]) {
     const c = await open({ path, now: AT.duringNoTask, wait: 5500 });
     ok(`${path}: no 'late' or overdue wording, even long after the window`, !/\b(late|overdue)\b/i.test(await body(c)), ((await body(c)).match(/.{0,30}\blate\b.{0,20}/i) || [""])[0]);
     await c.close();
@@ -118,10 +118,10 @@ try {
   /* ------------------------------------------------------------------ 4. reminders only after the first moment */
   console.log("\n--- 4. the reminder question");
   {
-    const c = await open({ path: "/moments", now: AT.duringPhotoTask, wait: 5500 });
+    const c = await open({ path: "/tasks", now: AT.duringPhotoTask, wait: 5500 });
     ok("no reminder question before a first moment is collected", !(await c.page.ev(`!!document.querySelector('[data-push-ask]')`)) && !/Notifications are blocked|Turn on phone reminders/i.test(await body(c)));
     await c.close();
-    const d = await open({ path: "/moments", now: AT.duringPhotoTask, init: seedStorage({ lyst_task_progress: JSON.stringify({ frames: 3 }) }), wait: 5500 });
+    const d = await open({ path: "/tasks", now: AT.duringPhotoTask, init: seedStorage({ lyst_task_progress: JSON.stringify({ frames: 3 }) }), wait: 5500 });
     ok("after the first moment: one line, 'Want a buzz when the next one opens?' with Yes / Not now", /Want a buzz when the next one opens\?/.test(await body(d)) && /Not now/i.test(await body(d)));
     await d.page.ev(`[...document.querySelectorAll('[data-push-ask] button')].find(b => /not now/i.test(b.textContent)).click()`);
     await sleep(300);
@@ -129,36 +129,76 @@ try {
     await d.close();
   }
 
-  /* ------------------------------------------------------------------ 5. the deck, /moments/<id>, /tasks */
+  /* ------------------------------------------------------------------ 5. the deck, /tasks/<id>, the old addresses */
   console.log("\n--- 5. the deck and one moment by its address");
   {
-    const c = await open({ path: "/moments", now: AT.duringPhotoTask, wait: 5500 });
+    const c = await open({ path: "/tasks", now: AT.duringPhotoTask, wait: 5500 });
     const faces = await c.page.ev(`[...document.querySelectorAll('[data-card]')].map(e => e.dataset.card).join(',')`);
     ok("one card per moment in the real list: the open one highlighted, the rest face down", faces === "open,down,down,down,down", faces);
     ok("face-down cards keep what they ask a surprise", !/Say it out loud|Hidden hands|Say hello on film/.test(await c.page.ev(`document.querySelector('ol').textContent`)));
     ok("progress reads '0 of 5 done'", /0 of 5 done/.test(await body(c)));
     await c.close();
-    const b = await open({ path: "/moments", now: AT.rsvpOpen, wait: 5500 });
+    const b = await open({ path: "/tasks", now: AT.rsvpOpen, wait: 5500 });
     ok("before the event: the face-down deck and when moments open", /Tasks open on Saturday 14 November at 19:13/.test(await body(b)) && (await b.page.ev(`[...document.querySelectorAll('[data-card]')].every(e => e.dataset.card === 'down')`)));
     await b.close();
   }
   {
-    const open1 = await open({ path: "/moments/frames", now: AT.duringPhotoTask, wait: 5500 });
-    ok("/moments/<open id>: the prompt and its action", /Take 3 pictures of the typography/.test(await body(open1)) && (await open1.page.ev(`!!document.querySelector('a[href="/camera?task=frames"]')`)));
+    const open1 = await open({ path: "/tasks/frames", now: AT.duringPhotoTask, wait: 5500 });
+    ok("/tasks/<open id>: the prompt and its action", /Take 3 pictures of the typography/.test(await body(open1)) && (await open1.page.ev(`!!document.querySelector('a[href="/camera?task=frames"]')`)));
     await open1.close();
-    const locked = await open({ path: "/moments/hands", now: AT.duringPhotoTask, wait: 5500 });
-    ok("/moments/<locked id>: when it opens, never what it asks", /Opens 20:13/.test(await body(locked)) && !/Hidden hands|oldest friendship/.test(await body(locked)), (await body(locked)).slice(0, 160));
+    const locked = await open({ path: "/tasks/hands", now: AT.duringPhotoTask, wait: 5500 });
+    ok("/tasks/<locked id>: when it opens, never what it asks", /Opens 20:13/.test(await body(locked)) && !/Hidden hands|oldest friendship/.test(await body(locked)), (await body(locked)).slice(0, 160));
     await locked.close();
-    const unknown = await open({ path: "/moments/nope-123", now: AT.duringPhotoTask, wait: 6500 });
-    ok("/moments/<unknown id>: lands on the whole deck", (await unknown.page.ev("location.pathname")) === "/moments");
+    const unknown = await open({ path: "/tasks/nope-123", now: AT.duringPhotoTask, wait: 6500 });
+    ok("/tasks/<unknown id>: lands on the whole deck", (await unknown.page.ev("location.pathname")) === "/tasks");
     await unknown.close();
-    const before = await open({ path: "/moments/frames", now: AT.rsvpOpen, wait: 5500 });
-    ok("/moments/<id> before the event: face down, when moments open, no prompt", /Tasks open on Saturday 14 November/.test(await body(before)) && !/Take 3 pictures/.test(await body(before)));
+    const before = await open({ path: "/tasks/frames", now: AT.rsvpOpen, wait: 5500 });
+    ok("/tasks/<id> before the event: face down, when moments open, no prompt", /Tasks open on Saturday 14 November/.test(await body(before)) && !/Take 3 pictures/.test(await body(before)));
     await before.close();
   }
-  for (const [from, to] of [["/tasks", "/moments"], ["/?card=frames", "/moments/frames"]]) {
+  // the tasks were called "moments" for a while: printed table cards and old links still land on the task
+  for (const [from, to] of [["/moments", "/tasks"], ["/moments/frames", "/tasks/frames"], ["/participate", "/tasks"], ["/?card=frames", "/tasks/frames"]]) {
     const r = await fetch(ORIGIN + from, { redirect: "manual" });
     ok(`${from} still works: it leads to ${to}`, r.status >= 300 && r.status < 400 && new URL(r.headers.get("location"), ORIGIN).pathname === to, `${r.status} ${r.headers.get("location")}`);
+  }
+
+  /* ------------------------------------------------------------------ 6. after the event: titles, your marks, what everyone did */
+  console.log("\n--- 6. after the event: every task by its title, this phone's marks, what everyone did");
+  {
+    const cur = JSON.parse(fs.readFileSync(KV, "utf8"));
+    const media = (id, task, approved = true) => ({ id, createdAt: "2026-11-14T21:0" + id.slice(-1) + ":00.000Z", type: "photo", name: "Guest", text: "", meta: task ? { task } : {}, approved, file: { name: "x.png", mime: "image/png", size: 1, local: "00000000-0000-0000-0000-00000000000" + id.slice(-1) } });
+    // two approved photos for "Three frames", one waiting (never shown), one approved with no task
+    cur.contribs = { m1: media("m1", "frames"), m2: media("m2", "frames"), m3: media("m3", "frames", undefined), m4: media("m4", "") };
+    delete cur.contribs.m3.approved;
+    fs.writeFileSync(KV, JSON.stringify(cur, null, 2));
+    const c = await open({ path: "/tasks", now: AT.after, init: seedStorage({ lyst_task_progress: JSON.stringify({ frames: 3 }) }), wait: 6500 });
+    const titles = await c.page.ev(`[...document.querySelectorAll('[data-result] h3')].map(h => h.textContent.trim()).join('|')`);
+    ok("after: every task by its real title (no face-down 'UN/FOLD' cards)", titles === "Three frames|Say it out loud|Hidden hands|One line for later|Say hello on film" && !(await c.page.ev(`!!document.querySelector('[data-card]')`)), titles);
+    ok("after: no '0 of 5 done' or 'Not done' anywhere", !/\b0 of 5 done|Not done/i.test(await body(c)));
+    ok("after: the task this phone did is marked, and only that one", (await c.page.ev(`[...document.querySelectorAll('[data-result][data-did]')].map(e => e.dataset.result).join(',')`)) === "frames");
+    ok("after: under the task, the approved photos tagged with it (the waiting one never)", (await c.page.ev(`document.querySelectorAll('[data-result=frames] li').length`)) === 2 && /What everyone did: 2 in the gallery/.test(await c.page.ev(`document.querySelector('[data-result=frames]').textContent`)));
+    ok("after: a voice task says its results stay with the hosts", /The voices stay with the hosts/.test(await c.page.ev(`document.querySelector('[data-result=voice]').textContent`)));
+    await c.close();
+    const home = await open({ path: "/", now: AT.after, wait: 6500 });
+    await home.page.ev(`[...document.querySelectorAll('nav[aria-label="Quick navigation"] button')].find(b => b.textContent.includes('Menu')).click()`);
+    await sleep(500);
+    const sheet = await home.page.ev(`[...document.querySelectorAll('[role=dialog] a')].map(a => a.textContent.trim()).join(',')`);
+    ok("after, with results: Tasks is in the menu sheet", /\bTasks\b/.test(sheet), sheet);
+    ok("after, with results: the bar's left tab is Tasks (no count badge once the night is over)", (await home.page.ev(`(() => { const a = document.querySelector('nav[aria-label="Quick navigation"] a[href="/tasks"]'); return !!a && !a.querySelector('i'); })()`)) === true);
+    await home.close();
+    const one = await open({ path: "/tasks/frames", now: AT.after, wait: 6500 });
+    ok("after: /tasks/<id> shows that task's title, prompt and what everyone did", (await one.page.ev(`document.querySelectorAll('[data-result=frames] li').length`)) === 2 && /Take 3 pictures of the typography/.test(await body(one)));
+    await one.close();
+    // nothing approved for any task: Tasks leaves the after-event menu rather than offering an empty grid
+    cur.contribs = { m4: media("m4", "") };
+    fs.writeFileSync(KV, JSON.stringify(cur, null, 2));
+    const e = await open({ path: "/", now: AT.after, wait: 6500 });
+    await e.page.ev(`[...document.querySelectorAll('nav[aria-label="Quick navigation"] button')].find(b => b.textContent.includes('Menu')).click()`);
+    await sleep(500);
+    const sheet2 = await e.page.ev(`[...document.querySelectorAll('[role=dialog] a')].map(a => a.textContent.trim()).join(',')`);
+    ok("after, no task results: Tasks is not in the menu sheet (and the sheet is open)", sheet2.length > 0 && !/\bTasks\b/.test(sheet2), sheet2);
+    ok("after, no task results: the bar's left tab is the programme, not tasks", (await e.page.ev(`!document.querySelector('nav[aria-label="Quick navigation"] a[href="/tasks"]') && !!document.querySelector('nav[aria-label="Quick navigation"] a[href="/programme"]')`)) === true);
+    await e.close();
   }
 } finally {
   if (backup) fs.writeFileSync(KV, backup);

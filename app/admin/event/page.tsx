@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import type { Metadata } from "next";
 import { isAdmin } from "@/lib/auth";
 import { getEventConfig } from "@/lib/eventConfig";
-import { computeEventState, FRAMES_MAX, FRAMES_MIN, MODULE_IDS, THANK_YOU_MAX, timeLabel, dateLabel, type ModuleId } from "@/lib/eventState";
+import { computeEventState, FRAMES_MAX, FRAMES_MIN, THANK_YOU_MAX, timeLabel, dateLabel, type ModuleId } from "@/lib/eventState";
+import { HOST_SWITCHES } from "@/lib/sections";
 import { buildRows, getTaskState, utcToZonedLocal } from "@/lib/tasks";
 import {
   addProgrammeRow,
@@ -18,6 +18,7 @@ import {
   setEventOverride,
   updateProgrammeRow,
 } from "../actions";
+import AdminHeader from "../AdminNav";
 import styles from "../admin.module.css";
 
 export const metadata: Metadata = { title: "Event — LYST admin", robots: { index: false } };
@@ -29,8 +30,8 @@ const MODULE_LABEL: Record<ModuleId, string> = {
   gallery: "Guest gallery",
   tasks: "Tasks",
   live: "Live room",
-  later: "Leave something for later",
-  capsule: "Time capsule (hosts' archive view)",
+  later: "Letters (read tonight, or sealed until a day)",
+  capsule: "Time capsule (always on: it is your archive view)",
 };
 
 async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
@@ -49,20 +50,7 @@ async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; er
 
   return (
     <main className={styles.page}>
-      <header className={styles.top}>
-        <div>
-          <p className={styles.mark}>LYST / admin</p>
-          <h1 className={styles.h1}>Event &amp; lifecycle</h1>
-        </div>
-        <div className={styles.actions}>
-          <Link className={styles.btnGhost} data-btn href="/admin">
-            RSVPs
-          </Link>
-          <Link className={styles.btnGhost} data-btn href="/admin/tasks">
-            Tasks
-          </Link>
-        </div>
-      </header>
+      <AdminHeader current="event" title="Event & lifecycle" />
 
       {ok && (
         <p className={styles.note} role="status">
@@ -89,7 +77,7 @@ async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; er
           <span>{state.next ? `Next automatic change: ${state.next.to}` : "No automatic change pending"}</span>
         </div>
         <div>
-          <b>{MODULE_IDS.filter((id) => config.modules[id]).length}/{MODULE_IDS.length}</b>
+          <b>{HOST_SWITCHES.filter((id) => config.modules[id]).length}/{HOST_SWITCHES.length}</b>
           <span>Features enabled</span>
         </div>
       </section>
@@ -112,7 +100,7 @@ async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; er
       )}
 
       <div className={styles.grid}>
-        <form action={saveEventSettings} className={styles.panel}>
+        <form action={saveEventSettings} className={styles.panel} aria-label="Event settings">
           <h2>Times (Rotterdam, {tz})</h2>
           <p className={styles.note}>The server decides the phase from these. The programme&apos;s first row, &quot;Page opens&quot;, is always the start time.</p>
           <label className={styles.label}>
@@ -139,7 +127,7 @@ async function Panel({ searchParams }: { searchParams: Promise<{ ok?: string; er
 
           <h2>Features for this event</h2>
           <p className={styles.note}>Switched-off features disappear from every menu and are refused by the server.</p>
-          {MODULE_IDS.map((id) => (
+          {HOST_SWITCHES.map((id) => (
             <label key={id} className={styles.check}>
               <input type="checkbox" name={`m_${id}`} defaultChecked={config.modules[id]} />
               {MODULE_LABEL[id]}

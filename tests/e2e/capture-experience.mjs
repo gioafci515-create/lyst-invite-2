@@ -49,13 +49,13 @@ try {
   await shoot("before-01-home", { path: "/" });
   await shoot("before-02-teaser", { path: "/", scrollTo: "#night-title" });
   await shoot("before-03-rsvp", { path: "/", scrollTo: "#rsvp" });
-  await shoot("before-04-for-later", { path: "/for-later" });
-  await shoot("before-05-for-later-sealed", {
-    path: "/for-later",
+  await shoot("before-04-letter", { path: "/letter" });
+  await shoot("before-05-letter-sealed", {
+    path: "/letter",
     contribute: ["ok"],
     act: async (p) => {
-      await p.ev(`(() => { const t = document.querySelector('#later-text'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'For the version of us that reads this in a year: the press hall was louder than we expected.'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      await p.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Seal message').click()`);
+      await p.ev(`(() => { const t = document.querySelector('#letter-text'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'For the version of us that reads this in a year: the press hall was louder than we expected.'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await p.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Seal letter').click()`);
       await sleep(1200);
     },
   });

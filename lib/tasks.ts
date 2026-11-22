@@ -59,7 +59,7 @@ export function actionFor(t: Pick<TaskDef, "id" | "type">): TaskAction {
     case "video":
       return { label: "Record video", href: "/video?task=" + encodeURIComponent(t.id) };
     default:
-      return { label: "Write note", href: "/for-later?task=" + encodeURIComponent(t.id) };
+      return { label: "Write it", href: "/letter?task=" + encodeURIComponent(t.id) };
   }
 }
 

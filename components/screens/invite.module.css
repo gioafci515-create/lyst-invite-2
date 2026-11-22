@@ -826,3 +826,53 @@
     aspect-ratio: 3 / 4.6;
   }
 }
+
+/* the party and the meal, inside the reply: the same dark form, big targets */
+.stepper {
+  display: flex;
+  align-items: stretch;
+  width: max-content;
+  margin-top: 6px;
+  border: 1px solid rgba(245, 240, 227, 0.45);
+}
+.stepper button {
+  width: 52px;
+  min-height: 52px;
+  background: transparent;
+  border: 0;
+  color: var(--cream);
+  font-size: 22px;
+}
+.stepper button:disabled {
+  opacity: 0.35;
+}
+.stepper output {
+  min-width: 56px;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid rgba(245, 240, 227, 0.45);
+  border-right: 1px solid rgba(245, 240, 227, 0.45);
+  font-family: var(--f-grotesk);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+}
+.meals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.meal {
+  min-height: 44px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid rgba(245, 240, 227, 0.45);
+  color: var(--cream);
+  font-size: 16px;
+}
+.meal[aria-pressed="true"] {
+  background: var(--cream);
+  color: var(--ink);
+  border-color: var(--cream);
+}

@@ -98,6 +98,26 @@ try {
     const t = await text(d.page, "#details");
     ok("/details: the meal reads 'Not chosen yet' with a way to choose one", /Not chosen yet/.test(t) && /Choose a meal/.test(t) && !/Garden menu/.test(t.split("Meal")[1]?.split("Dietary")[0] ?? ""), t.slice(0, 160));
     await d.close();
+
+    // the meal and the party are part of the main reply now (a second step was skipped, so the hosts saw "—")
+    const m = await open({ path: "/", now: AT.rsvpOpen, rsvp: ["ok"], wait: 5000 });
+    ok("main reply, 'I'm coming': party size, meal and dietary are in the same form", await m.page.ev(`!!document.querySelector('#rsvp [data-party] output') && document.querySelectorAll('#rsvp [data-meal] button').length === 3`));
+    await m.page.ev(`[...document.querySelectorAll('#rsvp [role=group] button')].find(b => /Can.t make it/.test(b.textContent)).click()`);
+    await sleep(200);
+    ok("…'Can't make it' asks none of that", !(await m.page.ev(`!!document.querySelector('#rsvp [data-party], #rsvp [data-meal]')`)));
+    await m.page.ev(`[...document.querySelectorAll('#rsvp [role=group] button')].find(b => /coming/.test(b.textContent)).click()`);
+    await sleep(200);
+    await m.page.ev(`document.querySelector('#rsvp [data-party] button[aria-label="One more"]').click()`);
+    await sleep(200);
+    ok("…a party of two asks the plus-one's name", /plus-one/i.test(await text(m.page, "#rsvp form")));
+    await type(m, "#rsvp-name", "Ada Lovelace");
+    await type(m, "#rsvp-email", "ada@example.com");
+    await m.page.ev(`[...document.querySelectorAll('#rsvp [data-meal] button')].find(b => b.textContent === 'Fish').click()`);
+    await m.page.ev(`document.querySelector('#rsvp form').requestSubmit()`);
+    await sleep(900);
+    const sent2 = m.mock.rsvpBodies[0] ?? {};
+    ok("…and the hosts get the meal and the party with the reply itself", sent2.meal === "Fish" && sent2.guests === 2 && sent2.attending === "accept", JSON.stringify(sent2));
+    await m.close();
   }
 
   /* ------------------------------------------------------------------ 3. phase gating on the server and the screens */
@@ -125,7 +145,7 @@ try {
       ok(`before: ${path} never says "tonight"`, !/\btonight\b/i.test(t));
       await c.close();
     }
-    for (const path of ["/", "/for-later", "/programme", "/details"]) {
+    for (const path of ["/", "/letter", "/programme", "/details"]) {
       const c = await open({ path, init: seedStorage({ lyst_guest: guest }), wait: 4500 });
       ok(`before: ${path} never says "tonight"`, !/\btonight\b/i.test(await body(c)), ((await body(c)).match(/.{0,40}tonight.{0,20}/i) || [""])[0]);
       await c.close();
@@ -174,16 +194,16 @@ try {
     await y.close();
   }
 
-  /* ------------------------------------------------------------------ 5. capsule: home and /capsule tell the same truth */
-  console.log("\n--- 5. capsule copy");
+  /* ------------------------------------------------------------------ 5. one letter: home and /letter tell the same truth */
+  console.log("\n--- 5. one letter");
   {
     const h = await open({ path: "/", now: AT.after, wait: 5000 });
     const t = await body(h);
-    ok("after: home offers 'for later' and says what really happens (sealed until the day you pick)", /Write for later/.test(t) && /Sealed until the day you pick/.test(t) && !/a year from now/i.test(t));
-    ok("after: home offers the time capsule with its own rule (a name and a day, for the hosts)", /Seal the time capsule/.test(t) && /Only the hosts get both/.test(t));
+    ok("after: home offers the letter and says what really happens (sealed until the day you pick)", /Write a letter/.test(t) && /Sealed until the day you pick/.test(t) && !/a year from now/i.test(t));
+    ok("after: no second, different 'for later' or guest time capsule", !/Write for later|Seal the time capsule|Time capsule/.test(t));
     await h.close();
     const r = await fetch(ORIGIN + "/capsule", { redirect: "manual" });
-    ok("/capsule is its own screen", r.status === 200, String(r.status));
+    ok("/capsule leads to the letter", r.status === 307 && new URL(r.headers.get("location"), ORIGIN).pathname === "/letter", String(r.status));
   }
 
   /* ------------------------------------------------------------------ 7. countdowns and "next" */
@@ -238,26 +258,16 @@ try {
     await c.close();
   }
 
-  /* ------------------------------------------------------------------ 10 + 11. live regions, phone footer */
-  console.log("\n--- 10. no repeated announcements, 11. phone footer");
+  /* ------------------------------------------------------------------ 10 + 11. live regions, the footer */
+  console.log("\n--- 10. no repeated announcements, 11. the footer");
   {
     const c = await open({ path: "/", now: AT.rsvpOpen, wait: 5000 });
     ok("the '… days to go' status is not a live region", await c.page.ev(`(() => { const s = document.querySelector('header [data-status]'); return !!s && !s.closest('[aria-live]'); })()`));
-    const groups = await c.page.ev(`[...document.querySelectorAll('footer nav button[aria-expanded]')].map(b => b.textContent.trim() + ':' + b.getAttribute('aria-expanded'))`);
-    ok("phone footer: disclosure buttons, closed; before the event nothing of the night is open, so that group is not offered", groups.join(",") === "Invitation:false,Memories:false", groups.join(","));
-    ok("phone footer: the lists are hidden until opened", await c.page.ev(`[...document.querySelectorAll('footer nav ul')].every(u => u.hidden)`));
-    await c.page.ev(`[...document.querySelectorAll('footer nav button')].find(b => b.textContent.includes('Memories')).click()`);
-    await sleep(200);
-    const mem = await c.page.ev(`(() => { const b = [...document.querySelectorAll('footer nav button')].find(b => b.textContent.includes('Memories')); const ul = document.getElementById(b.getAttribute('aria-controls')); return b.getAttribute('aria-expanded') + ':' + [...ul.querySelectorAll('a')].map(a => a.textContent.trim()).join('/') + ':' + ul.hidden; })()`);
-    ok("phone footer: opening a group shows its links; nothing of the night is listed before it opens", mem === "true:Gallery/For later/Time capsule:false" && !/Camera|Voice|Video|Live room/.test(await text(c.page, 'footer nav')), mem);
+    ok("phone footer: no Invitation / Tonight / Memories index (the menu sheet has it), the mark and host contact stay", await c.page.ev(`!document.querySelector('footer nav, footer button[aria-expanded]') && !!document.querySelector('footer a[href^="mailto:"]')`));
     await c.close();
-    const dsk = await open({ path: "/", now: AT.rsvpOpen, w: 1440, h: 900, mobile: false, wait: 5000 });
-    ok("desktop footer: unchanged, lists visible, no disclosure buttons", await dsk.page.ev(`document.querySelectorAll('footer nav button').length === 0 && [...document.querySelectorAll('footer nav ul')].every(u => !u.hidden && u.offsetHeight > 0)`));
+    const dsk = await open({ path: "/", now: AT.duringNoTask, w: 1440, h: 900, mobile: false, wait: 5000 });
+    ok("desktop footer: no index either (the header menus have it)", await dsk.page.ev(`!document.querySelector('footer nav') && !!document.querySelector('footer a[href^="mailto:"]')`));
     await dsk.close();
-    const dur = await open({ path: "/", now: AT.duringNoTask, wait: 5500 });
-    const items = await dur.page.ev(`(() => { const b = [...document.querySelectorAll('footer nav button')].find(b => b.textContent.includes('Tonight')); b.click(); return [...document.getElementById(b.getAttribute('aria-controls')).querySelectorAll('a')].map(a => a.textContent.trim()).join('/'); })()`);
-    ok("phone footer during the event: 'Tonight' lists camera, voice, video and the live room", ["Camera", "Voice", "Video", "Live room"].every((x) => items.includes(x)), items);
-    await dur.close();
   }
 } finally {
   if (backup) fs.writeFileSync(KV, backup);

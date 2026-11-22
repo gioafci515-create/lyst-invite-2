@@ -15,7 +15,7 @@ import CRTWarp from "@/components/CRTWarp";
 import { useFirstVisit } from "@/lib/firstVisit";
 import { dateLabel, shortDateLabel, timeLabel, type ModuleId } from "@/lib/eventState";
 import { useEvent } from "@/lib/eventStore";
-import { EMPTY_REPLY, readReply, sendReply, useReply, validateReply, type ReplyErrors } from "@/lib/rsvp";
+import { EMPTY_REPLY, GUESTS_MAX, MEALS, readReply, sendReply, useReply, validateReply, type ReplyErrors } from "@/lib/rsvp";
 import { getGuest } from "@/lib/submit";
 import { useHydrated } from "@/lib/useClient";
 import { ROUTE, SECTION } from "@/lib/sections";
@@ -96,6 +96,9 @@ function Rsvp() {
   const [email, setEmail] = useState("");
   const [guest, setGuest] = useState("");
   const [diet, setDiet] = useState("");
+  // party and meal live in this form too (a second step was skipped, so the hosts saw "—" for the meal)
+  const [party, setParty] = useState(1);
+  const [meal, setMeal] = useState("");
   const [confirmed, setConfirmed] = useState<"accept" | "decline" | null>(null);
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<ReplyErrors>({});
@@ -110,6 +113,8 @@ function Rsvp() {
       setAttending(prev.attending);
       setGuest(prev.companion);
       setDiet(prev.dietary);
+      setParty(prev.guests);
+      setMeal(prev.meal);
     }
   };
   const hydrated = useHydrated();
@@ -129,9 +134,9 @@ function Rsvp() {
     }
     setSending(true);
     setErrors({});
-    // the same reply the details screen edits: party size, meal and requests given there are kept
+    // the same reply the details screen edits: what that screen alone asks (access requests) is kept
     const base = readReply() ?? EMPTY_REPLY;
-    const res = await sendReply({ ...base, attending, name, email, companion: guest, dietary: diet, guests: guest.trim() ? Math.max(2, base.guests) : base.guests });
+    const res = await sendReply({ ...base, attending, name, email, guests: party, companion: party > 1 ? guest : "", meal, dietary: diet });
     setSending(false);
     if (res.ok) {
       setConfirmed(attending);
@@ -170,7 +175,7 @@ function Rsvp() {
         <div className={styles.confirmedActions}>
           <AddToCalendar className={styles.calendar} />
           <Link href={ROUTE.details} className={styles.confirmedLink}>
-            Add meal and guest details
+            All your details
           </Link>
           <button
             type="button"
@@ -308,10 +313,34 @@ function Rsvp() {
           </label>
           {attending === "accept" && (
             <>
-              <label className={styles.field}>
-                <span>Companion</span>
-                <input value={guest} onChange={(e) => setGuest(e.target.value)} placeholder="Name, if you bring someone" maxLength={100} autoComplete="off" />
-              </label>
+              <div className={styles.field} data-party>
+                <span id="rsvp-party-label">How many of you, including you</span>
+                <div className={styles.stepper} role="group" aria-labelledby="rsvp-party-label">
+                  <button type="button" aria-label="One fewer" onClick={() => setParty((n) => Math.max(1, n - 1))} disabled={party <= 1}>
+                    −
+                  </button>
+                  <output aria-live="polite">{party}</output>
+                  <button type="button" aria-label="One more" onClick={() => setParty((n) => Math.min(GUESTS_MAX, n + 1))} disabled={party >= GUESTS_MAX}>
+                    +
+                  </button>
+                </div>
+              </div>
+              {party > 1 && (
+                <label className={styles.field}>
+                  <span>Your plus-one&rsquo;s name</span>
+                  <input value={guest} onChange={(e) => setGuest(e.target.value)} placeholder="Optional" maxLength={100} autoComplete="off" />
+                </label>
+              )}
+              <div className={styles.field} data-meal>
+                <span id="rsvp-meal-label">Meal</span>
+                <div className={styles.meals} role="group" aria-labelledby="rsvp-meal-label">
+                  {MEALS.map((m) => (
+                    <button key={m} type="button" className={styles.meal} aria-pressed={meal === m} onClick={() => setMeal(m)}>
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label className={styles.field}>
                 <span>Dietary or access</span>
                 <input value={diet} onChange={(e) => setDiet(e.target.value)} placeholder="Only the hosts see this" maxLength={500} autoComplete="off" />

@@ -1,5 +1,5 @@
 /** Where everything lives. Kept out of any "use client" module so server code (tasks, push, API routes) can use it too. */
-import type { ModuleId } from "./eventState";
+import { captureState, MODULE_IDS, type CaptureKind, type ModuleId, type Phase } from "./eventState";
 
 /** In-page anchors that still exist on the home page (before the event). */
 export const SECTION = {
@@ -16,10 +16,10 @@ export const ROUTE = {
   voice: "/voice",
   video: "/video",
   live: "/live",
-  later: "/for-later",
+  /** the letter: read tonight or sealed until a day (it took over "for later", the capsule and the live room's letter) */
+  later: "/letter",
   gallery: "/gallery",
-  capsule: "/capsule",
-  tasks: "/moments",
+  tasks: "/tasks",
   details: "/details",
   updates: "/updates",
   programme: "/programme",
@@ -33,7 +33,7 @@ export const HASH_ROUTE: Record<string, string> = {
   live: ROUTE.live,
   later: ROUTE.later,
   gallery: ROUTE.gallery,
-  capsule: ROUTE.capsule,
+  capsule: ROUTE.later,
   tasks: ROUTE.tasks,
   details: ROUTE.details,
   updates: ROUTE.updates,
@@ -72,6 +72,30 @@ export const NAV: NavItem[] = [
   { href: ROUTE.video, label: "Video", group: "Tonight", module: "video" },
   { href: ROUTE.live, label: "Live room", group: "Tonight", module: "live" },
   { href: ROUTE.gallery, label: "Gallery", group: "Memories", module: "gallery" },
-  { href: ROUTE.later, label: "For later", group: "Memories", module: "later" },
-  { href: ROUTE.capsule, label: "Time capsule", group: "Memories", module: "capsule" },
+  { href: ROUTE.later, label: "Letter", group: "Memories", module: "later" },
 ];
+
+/** night features and the window each follows; anything not listed (the letter, the invitation, memories) is always listed */
+const NIGHT_KIND: Record<string, CaptureKind> = { [ROUTE.tasks]: "tasks", [ROUTE.camera]: "camera", [ROUTE.voice]: "voice", [ROUTE.video]: "video", [ROUTE.live]: "live" };
+
+/**
+ * The menu as it stands in a phase, for the phone menu sheet and the desktop header alike. A switched-off feature is
+ * never listed. After the event nothing is listed that only leads to a "closed" screen (the camera, the live room; the
+ * tasks unless they have results to show), and "Your details" goes: the reply is long settled by then.
+ */
+export function navFor(phase: Phase, enabled: (m: ModuleId) => boolean, opts: { tasksAfter?: boolean } = {}): NavItem[] {
+  return NAV.filter((n) => {
+    if (n.module && !enabled(n.module)) return false;
+    if (phase !== "after") return true;
+    if (n.href === ROUTE.details) return false;
+    if (n.href === ROUTE.tasks) return !!opts.tasksAfter;
+    const kind = NIGHT_KIND[n.href];
+    return !kind || captureState(kind, phase) === "open";
+  });
+}
+
+/**
+ * The switches the hosts see. "capsule" stays a stored module id (old settings keep reading), but the guests' capsule
+ * screen became the letter, so there is nothing left for it to switch: the hosts' archive view is always there.
+ */
+export const HOST_SWITCHES: readonly ModuleId[] = MODULE_IDS.filter((id) => id !== "capsule");

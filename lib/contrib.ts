@@ -38,10 +38,17 @@ export type Contribution = {
 /**
  * Messages for later from before "for later" existed (marked with a day, but readable by the hosts at once): still stored
  * and readable, no longer accepted. "for later" replaced them with a stricter rule (sealed until the day, hosts included).
- * Letters (the hosts read them at once) and time capsules (a name and an opening day for the archive) keep their own
- * rules and are accepted again, each under its own switch.
  */
 export const LEGACY_LATER: readonly ContribType[] = ["later"];
+
+/**
+ * Types guests can no longer send: the old message for later, and the guests' time capsule (a name and an opening day
+ * for the archive), which became the letter's "sealed until a day". Rows already stored stay readable in the admin.
+ */
+export const RETIRED: readonly ContribType[] = ["later", "capsule"];
+
+/** The letter's two rules, both still their own type: "letter" the hosts read at once, "forlater" sealed until its day. */
+export const LETTER_TYPES: readonly ContribType[] = ["letter", "forlater", "later", "capsule"];
 
 /** A "for later" row whose moment hasn't come: its content stays sealed, even in the admin. */
 export const isSealed = (r: Pick<Contribution, "openAt">, now = Date.now()) => !!r.openAt && Date.parse(r.openAt) > now;
@@ -112,16 +119,44 @@ export async function setApproved(id: string, approved: boolean): Promise<void> 
   await getKV().hset(KEY, id, row);
 }
 
+/** approve (or hide) many at once, for the photo grid; only gallery media, so nothing else can be made public */
+export async function setApprovedMany(ids: string[], approved: boolean): Promise<number> {
+  const kv = getKV();
+  let n = 0;
+  for (const id of new Set(ids)) {
+    const row = await getContribution(id);
+    if (!row || !isGalleryMedia(row)) continue;
+    row.approved = approved;
+    await kv.hset(KEY, id, row);
+    n++;
+  }
+  return n;
+}
+
 export async function approvedMedia(): Promise<Contribution[]> {
   return (await all()).filter((r) => r.approved && isGalleryMedia(r)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** What the gallery may say about one media row: its kind and, when the phone measured it, its real size. */
+/**
+ * The night in numbers, the same wherever they are shown (the home page's "What the night left", the story card):
+ * approved photos and clips, every voice, and every letter (read at once, sealed, or the old kind). Numbers only.
+ */
+export async function nightCounts(): Promise<{ photos: number; clips: number; voices: number; letters: number }> {
+  const [c, approved] = await Promise.all([countByType(), approvedMedia()]);
+  const clips = approved.filter((r) => r.file!.mime.startsWith("video/")).length;
+  return { photos: approved.length - clips, clips, voices: c.voice ?? 0, letters: (c.letter ?? 0) + (c.later ?? 0) + (c.forlater ?? 0) };
+}
+
+/**
+ * What the gallery may say about one media row: its kind, when the phone measured it its real size, and the task it was
+ * taken for (a task id from the public task list, so the tasks screen can show "what everyone did").
+ */
 export function galleryItem(r: Contribution) {
   const w = Number(r.meta?.w);
   const h = Number(r.meta?.h);
   const size = w > 0 && h > 0 && w <= 20000 && h <= 20000 ? { w, h } : {};
-  return { id: r.id, kind: r.file!.mime.startsWith("video/") ? ("video" as const) : ("photo" as const), ...size };
+  const task = typeof r.meta?.task === "string" && /^[\w-]{1,60}$/.test(r.meta.task) ? { task: r.meta.task } : {};
+  return { id: r.id, kind: r.file!.mime.startsWith("video/") ? ("video" as const) : ("photo" as const), ...size, ...task };
 }
 
 /* ---------- poll votes: one atomic vote per voter per question ---------- */

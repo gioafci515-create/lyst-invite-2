@@ -8,10 +8,9 @@ const ROUTE_MODULE: Record<string, ModuleId> = {
   "/voice": "voice",
   "/video": "video",
   "/live": "live",
-  "/for-later": "later",
-  "/capsule": "capsule",
+  "/letter": "later",
   "/gallery": "gallery",
-  "/moments": "tasks",
+  "/tasks": "tasks",
 };
 
 /**
@@ -19,10 +18,10 @@ const ROUTE_MODULE: Record<string, ModuleId> = {
  * page before anything renders, so no guest ever sees it, not even for a frame. (The pages check again on render.)
  */
 export async function proxy(request: NextRequest) {
-  // a table card's QR code: /?card=<task id> opens that moment
+  // a table card's QR code: /?card=<task id> opens that task
   const card = request.nextUrl.pathname === "/" ? request.nextUrl.searchParams.get("card") : null;
-  if (card) return NextResponse.redirect(new URL(`/moments/${encodeURIComponent(card.slice(0, 60))}`, request.url), 307);
-  const path = request.nextUrl.pathname.startsWith("/moments/") ? "/moments" : request.nextUrl.pathname;
+  if (card) return NextResponse.redirect(new URL(`/tasks/${encodeURIComponent(card.slice(0, 60))}`, request.url), 307);
+  const path = request.nextUrl.pathname.startsWith("/tasks/") ? "/tasks" : request.nextUrl.pathname;
   const mod = ROUTE_MODULE[path];
   if (!mod) return NextResponse.next();
   const { config } = await getEventConfig();
@@ -31,5 +30,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/camera", "/voice", "/video", "/live", "/for-later", "/capsule", "/gallery", "/moments", "/moments/:id", "/"],
+  matcher: ["/camera", "/voice", "/video", "/live", "/letter", "/gallery", "/tasks", "/tasks/:id", "/"],
 };

@@ -8,13 +8,16 @@ import PushAsk from "@/components/PushAsk";
 import { Icon, type IconName } from "@/components/icons";
 import { COPY } from "@/lib/copy";
 import { timeLabel, whenLabel } from "@/lib/eventState";
+import type { GalleryItem } from "@/components/HomeView";
 import { readMine } from "@/lib/mine";
+import { ROUTE } from "@/lib/sections";
 import { useHydrated } from "@/lib/useClient";
 import { useMoments } from "@/lib/useMoments";
+import { useTaskResults } from "@/lib/useTaskResults";
 import type { TaskView } from "@/lib/useTasks";
 import m from "./moments.module.css";
 
-type Face = "down" | "open" | "done" | "missed";
+type Face = "down" | "open" | "done";
 const ICON: Record<TaskView["type"], IconName> = { photo: "camera", voice: "mic", video: "video", text: "note" };
 
 /** this phone's own photo for a moment, newest first (only photos it uploaded itself, with its private key) */
@@ -33,7 +36,7 @@ function useThumbs(): Record<string, string> {
 function Card({ t, face, total, tz, thumb, link, asLink = true, i = 0 }: { t: TaskView; face: Face; total: number; tz: string; thumb?: string; link?: boolean; asLink?: boolean; i?: number }) {
   const number = `${t.index + 1} / ${total}`;
   const body =
-    face === "down" || face === "missed" ? (
+    face === "down" ? (
       <>
         <span className={m.cardNo}>{number}</span>
         <span className={m.back} aria-hidden>
@@ -41,7 +44,7 @@ function Card({ t, face, total, tz, thumb, link, asLink = true, i = 0 }: { t: Ta
           <br />
           FOLD
         </span>
-        <span className={m.cardFoot}>{face === "missed" ? COPY.moments.notCollected : t.at !== null && link !== false ? COPY.moments.opensAt(timeLabel(new Date(t.at).toISOString(), tz)) : ""}</span>
+        <span className={m.cardFoot}>{t.at !== null && link !== false ? COPY.moments.opensAt(timeLabel(new Date(t.at).toISOString(), tz)) : ""}</span>
       </>
     ) : (
       <>
@@ -56,15 +59,87 @@ function Card({ t, face, total, tz, thumb, link, asLink = true, i = 0 }: { t: Ta
   return (
     <li className={m.card} data-card={face} data-task={t.id} style={{ "--i": i } as CSSProperties}>
       {face === "open" && asLink ? (
-        <Link href={`/moments/${encodeURIComponent(t.id)}`} className={m.cardLink} aria-label={`${t.title}, ${COPY.moments.openNow}`}>
+        <Link href={`${ROUTE.tasks}/${encodeURIComponent(t.id)}`} className={m.cardLink} aria-label={`${t.title}, ${COPY.moments.openNow}`}>
           {body}
         </Link>
       ) : (
-        <div className={m.cardLink} aria-label={face === "done" ? `${t.title}, ${COPY.moments.collectedLabel}` : face === "missed" ? `${number}, ${COPY.moments.notCollected}` : number}>
+        <div className={m.cardLink} aria-label={face === "done" ? `${t.title}, ${COPY.moments.collectedLabel}` : number}>
           {body}
         </div>
       )}
     </li>
+  );
+}
+
+/** how many of everyone's results sit under a task before "N more in the gallery" */
+const SHOWN = 9;
+/** what a task's results are when they can never be public: voices and notes go to the hosts only */
+const KEPT: Partial<Record<TaskView["type"], string>> = { voice: COPY.moments.keptVoice, text: COPY.moments.keptText };
+
+/**
+ * One task after the event: its real title and what it asked, whether this phone did it, and what everyone did: the
+ * photos and clips the hosts approved for it. Nothing else (no blank face-down card, no "not done").
+ */
+function TaskResult({ t, total, results, loaded }: { t: TaskView; total: number; results: GalleryItem[]; loaded: boolean }) {
+  const shown = results.slice(0, SHOWN);
+  return (
+    <article className={m.result} data-result={t.id} data-did={t.done || undefined} aria-labelledby={`result-${t.id}`}>
+      <p className={m.resultHead}>
+        <span className={m.cardNo}>{`${t.index + 1} / ${total}`}</span>
+        {t.done && (
+          <span className={m.did}>
+            <Icon name="check" />
+            {COPY.moments.youDid}
+          </span>
+        )}
+      </p>
+      <h3 id={`result-${t.id}`} className={m.itemTitle}>
+        {t.title}
+      </h3>
+      <p className={m.itemText}>{t.text}</p>
+      {shown.length > 0 ? (
+        <>
+          <p className={m.resultLabel}>{COPY.moments.everyone(results.length)}</p>
+          <ul className={m.results}>
+            {shown.map((r) => (
+              <li key={r.id} data-kind={r.kind}>
+                {r.kind === "video" ? (
+                  <video src={`/api/media/${r.id}#t=0.1`} muted playsInline preload="metadata" aria-label="A clip from this task" />
+                ) : (
+                  <Image src={`/api/media/${r.id}`} alt="A photo from this task" fill unoptimized sizes="(max-width: 700px) 33vw, 160px" style={{ objectFit: "cover" }} />
+                )}
+              </li>
+            ))}
+          </ul>
+          {results.length > shown.length && (
+            <Link href={ROUTE.gallery} className={m.backLink}>
+              {COPY.moments.moreInGallery(results.length - shown.length)}
+            </Link>
+          )}
+        </>
+      ) : loaded ? (
+        <p className={m.note}>{KEPT[t.type] ?? COPY.moments.noneYet}</p>
+      ) : null}
+    </article>
+  );
+}
+
+/** After the event: every task with what it asked, this phone's own marks, and what everyone did under each. */
+function AfterTasks() {
+  const { tasks, collected } = useMoments();
+  const { byTask, loaded } = useTaskResults(tasks);
+  return (
+    <div className={m.screen}>
+      <header className={m.head}>
+        <h2 className={m.when}>{COPY.moments.afterTitle}</h2>
+        {collected > 0 && <p className={m.note}>{COPY.moments.afterDone(collected, tasks.length)}</p>}
+      </header>
+      <div className={m.resultList}>
+        {tasks.map((t) => (
+          <TaskResult key={t.id} t={t} total={tasks.length} results={byTask[t.id] ?? []} loaded={loaded} />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -77,7 +152,7 @@ export default function MomentsScreen() {
   const thumbs = useThumbs();
   const total = tasks.length;
   const phase = ev.phase;
-  const faceOf = (t: TaskView): Face => (phase === "before" ? "down" : t.done ? "done" : phase === "after" ? "missed" : t.open ? "open" : "down");
+  const faceOf = (t: TaskView): Face => (phase === "before" ? "down" : t.done ? "done" : t.open ? "open" : "down");
 
   if (!loaded && !total) {
     return (
@@ -88,6 +163,7 @@ export default function MomentsScreen() {
       </div>
     );
   }
+  if (phase === "after") return <AfterTasks />;
 
   return (
     <div className={m.screen}>
@@ -98,9 +174,8 @@ export default function MomentsScreen() {
         </header>
       ) : (
         <header className={m.head}>
-          {phase === "after" && <h2 className={m.when}>{COPY.moments.keepsakeTitle}</h2>}
           <p className={m.progress}>{COPY.moments.collected(collected, total)}</p>
-          {phase === "during" && <p className={m.note}>{COPY.moments.intro}</p>}
+          <p className={m.note}>{COPY.moments.intro}</p>
         </header>
       )}
 
@@ -140,7 +215,6 @@ export default function MomentsScreen() {
           </section>
         </>
       )}
-      {phase === "after" && collected === 0 && <p className={m.note}>{COPY.moments.keepsakeNone}</p>}
     </div>
   );
 }
@@ -153,10 +227,11 @@ export function MomentScreen({ id }: { id: string }) {
   const router = useRouter();
   const { ev, tasks, loaded, collected } = useMoments();
   const thumbs = useThumbs();
+  const results = useTaskResults(tasks);
   const t = tasks.find((x) => x.id === id);
   const unknown = loaded && tasks.length > 0 && !t;
   useEffect(() => {
-    if (unknown) router.replace("/moments");
+    if (unknown) router.replace(ROUTE.tasks);
   }, [unknown, router]);
   if (!t) {
     return (
@@ -169,7 +244,17 @@ export function MomentScreen({ id }: { id: string }) {
   }
   const phase = ev.phase;
   const total = tasks.length;
-  const face: Face = phase === "before" ? "down" : t.done ? "done" : phase === "after" ? "missed" : t.open ? "open" : "down";
+  if (phase === "after") {
+    return (
+      <div className={m.screen}>
+        <TaskResult t={t} total={total} results={results.byTask[t.id] ?? []} loaded={results.loaded} />
+        <Link href={ROUTE.tasks} className={m.backLink}>
+          {COPY.moments.allMoments(total)}
+        </Link>
+      </div>
+    );
+  }
+  const face: Face = phase === "before" ? "down" : t.done ? "done" : t.open ? "open" : "down";
   return (
     <div className={m.screen}>
       <ol className={`${m.deck} ${m.single}`} aria-label={COPY.moments.title}>
@@ -196,7 +281,7 @@ export function MomentScreen({ id }: { id: string }) {
         <p className={m.when}>{face === "done" ? COPY.moments.collectedLabel : COPY.moments.notCollected}.</p>
       )}
       {phase === "during" && <PushAsk collected={collected} />}
-      <Link href="/moments" className={m.backLink}>
+      <Link href={ROUTE.tasks} className={m.backLink}>
         {COPY.moments.allMoments(total)}
       </Link>
     </div>

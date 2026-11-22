@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { COPY } from "@/lib/copy";
 import { useEvent } from "@/lib/eventStore";
 import { useReply } from "@/lib/rsvp";
-import { groupLabel, NAV, ROUTE, SECTION, type NavGroup } from "@/lib/sections";
+import { groupLabel, navFor, ROUTE, SECTION, type NavGroup } from "@/lib/sections";
+import { useTaskResults } from "@/lib/useTaskResults";
 import { useTasks } from "@/lib/useTasks";
 import { Icon, type IconName } from "./icons";
 import styles from "./quick.module.css";
@@ -15,10 +17,16 @@ type Tab = { key: string; href: string; label: string; icon: IconName; badge?: n
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Phone navigation: two phase-aware tabs either side of the camera, plus Home and the full menu. */
+/**
+ * Phone navigation: Home, two phase-aware tabs either side of a round centre button, and the full menu. The centre is the
+ * camera before and during the event; after it the camera is closed, so the centre becomes the gallery.
+ */
 export default function QuickBar() {
   const ev = useEvent();
   const { tasks } = useTasks();
+  // after the event the tasks only earn a place when there is something to see under them
+  const results = useTaskResults(tasks);
+  const tasksAfter = results.loaded && results.any;
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -73,11 +81,12 @@ export default function QuickBar() {
     rsvp: (reply ? { key: "rsvp", href: ROUTE.details, label: "Your reply", icon: "check" } : { key: "rsvp", href: `/#${SECTION.rsvp}`, label: "RSVP", icon: "check" }) as Tab,
     programme: { key: "programme", href: ev.phase === "before" ? `/#${SECTION.programme}` : ROUTE.programme, label: "Programme", icon: "clock" } as Tab,
     updates: { key: "updates", href: ROUTE.updates, label: "Updates", icon: "live" } as Tab,
-    tasks: ev.enabled("tasks") ? ({ key: "tasks", href: ROUTE.tasks, label: "Tasks", icon: "tasks", badge: openCount || undefined } as Tab) : null,
+    // the badge counts what can still be done, so only while the night is on (after it, nothing is "open" any more)
+    tasks: ev.enabled("tasks") ? ({ key: "tasks", href: ROUTE.tasks, label: COPY.moments.title, icon: "tasks", badge: (ev.phase === "during" && openCount) || undefined } as Tab) : null,
     live: ev.enabled("live") ? ({ key: "live", href: ROUTE.live, label: "Live", icon: "live" } as Tab) : null,
     voice: ev.enabled("voice") ? ({ key: "voice", href: ROUTE.voice, label: "Voice", icon: "mic" } as Tab) : null,
     gallery: ev.enabled("gallery") ? ({ key: "gallery", href: ROUTE.gallery, label: "Gallery", icon: "image" } as Tab) : null,
-    letter: ev.enabled("later") ? ({ key: "letter", href: ROUTE.later, label: "For later", icon: "note" } as Tab) : null,
+    letter: ev.enabled("later") ? ({ key: "letter", href: ROUTE.later, label: COPY.letter.nav, icon: "note" } as Tab) : null,
   };
 
   let left: Tab | null;
@@ -90,7 +99,8 @@ export default function QuickBar() {
     left = pick(T.tasks, T.voice, T.programme);
     right = pick(T.live, T.gallery, T.updates);
   } else {
-    left = pick(T.gallery, T.programme);
+    // the gallery has the centre now; its side tabs are what is still open (the tasks, once they have results)
+    left = tasksAfter ? T.tasks : T.programme;
     right = pick(T.letter, T.updates);
   }
   if (left && right && left.key === right.key) right = null;
@@ -158,6 +168,7 @@ export default function QuickBar() {
   }, []);
 
   const cameraOn = ev.enabled("camera");
+  const galleryOn = ev.enabled("gallery");
   // the sheet slides away before it is removed (at once with reduced motion)
   const close = () => {
     if (closing) return;
@@ -200,11 +211,20 @@ export default function QuickBar() {
           {label("Home")}
         </Link>
         {left && tab(left)}
-        {cameraOn && (
-          <Link href={cameraHref} className={styles.cam} aria-label={photoOpen ? "Open camera, a photo task is open" : "Open camera"} data-btn data-cam data-moment={photoOpen || undefined}>
-            <Icon name="camera" />
-            {photoOpen && <span className={styles.camDot} aria-hidden />}
-          </Link>
+        {ev.phase === "after" ? (
+          // after the event the camera only leads to "Closed.": the round button opens the gallery instead
+          galleryOn && (
+            <Link href={ROUTE.gallery} className={styles.cam} aria-label="Open the gallery" data-btn data-cam="gallery">
+              <Icon name="image" />
+            </Link>
+          )
+        ) : (
+          cameraOn && (
+            <Link href={cameraHref} className={styles.cam} aria-label={photoOpen ? "Open camera, a photo task is open" : "Open camera"} data-btn data-cam data-moment={photoOpen || undefined}>
+              <Icon name="camera" />
+              {photoOpen && <span className={styles.camDot} aria-hidden />}
+            </Link>
+          )
         )}
         {right && tab(right)}
         <button ref={trigger} className={styles.tab} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
@@ -226,7 +246,7 @@ export default function QuickBar() {
               </button>
             </div>
             {GROUPS.map((g) => {
-              const items = NAV.filter((n) => n.group === g && (!n.module || ev.enabled(n.module)));
+              const items = navFor(ev.phase, ev.enabled, { tasksAfter }).filter((n) => n.group === g);
               if (!items.length) return null;
               return (
                 <section key={g} aria-labelledby={`sheet-${g}`}>

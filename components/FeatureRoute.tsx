@@ -6,7 +6,7 @@ import micSpotlight from "@/public/images/photos/mic-spotlight.webp";
 import hallCrowd from "@/public/images/photos/hall-crowd.webp";
 import neonStreet from "@/public/images/photos/neon-street.webp";
 import sealBlack from "@/public/images/photos/seal-black.webp";
-import sealRed from "@/public/images/photos/seal-red.webp";
+
 import pressNewsprint from "@/public/images/photos/press-newsprint.webp";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -60,7 +60,6 @@ const SCENE: Partial<Record<ModuleId, { src: StaticImageData; pos: string }>> = 
   gallery: { src: gallery3, pos: "50% 40%" },
   later: { src: sealBlack, pos: "50% 48%" },
   tasks: { src: neonStreet, pos: "50% 55%" },
-  capsule: { src: sealRed, pos: "50% 45%" },
 };
 /** details, programme, updates: the night's edition coming off the press */
 const SCENE_DEFAULT = { src: pressNewsprint, pos: "50% 50%" };

@@ -188,10 +188,10 @@ export const tappable = (page, hrefTest, { barPx = 65, includeHeader = false } =
   })()`);
 
 /** Feature routes and the host switch behind each (mirrors lib/sections.ts). */
-export const ROUTES = { camera: "/camera", voice: "/voice", video: "/video", live: "/live", later: "/for-later", gallery: "/gallery", capsule: "/capsule", tasks: "/moments" };
+export const ROUTES = { camera: "/camera", voice: "/voice", video: "/video", live: "/live", later: "/letter", gallery: "/gallery", tasks: "/tasks" };
 export const routeModule = (href) => {
   const p = href.replace(/^\/?#/, "/#").split("?")[0];
-  const legacy = { "/#voice": "voice", "/#video": "video", "/#later": "later", "/#gallery": "gallery", "/#live": "live", "/#camera": "camera", "/#tasks": "tasks", "/#capsule": "capsule" }[p];
+  const legacy = { "/#voice": "voice", "/#video": "video", "/#later": "later", "/#gallery": "gallery", "/#live": "live", "/#camera": "camera", "/#tasks": "tasks", "/#capsule": "later" }[p];
   return legacy ?? Object.entries(ROUTES).find(([, r]) => r === p)?.[0];
 };
 
@@ -200,7 +200,7 @@ export const FEATURES = {
   Voice: (h) => h.split("?")[0] === "/voice",
   Video: (h) => h.split("?")[0] === "/video",
   Gallery: (h) => h === "/gallery",
-  Tasks: (h) => h === "/moments",
+  Tasks: (h) => h === "/tasks",
 };
 
 export const text = (page, sel) => page.ev(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ''`);

@@ -563,3 +563,40 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* the story card: a small preview of the 9:16 image beside what it is and the two ways to keep it */
+.story {
+  display: grid;
+  grid-template-columns: minmax(96px, 140px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 22px 0 18px;
+  border-top: 1px solid var(--rule);
+}
+.storyPreview {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  background: var(--ink);
+  box-shadow: 0 10px 24px rgba(10, 10, 10, 0.18);
+  transform: rotate(-1.2deg);
+}
+.storyCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.storyCopy .leadCta {
+  border: 0;
+  cursor: pointer;
+}
+.storyError {
+  font-size: 15px;
+  color: var(--red-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .storyPreview {
+    transform: none;
+  }
+}

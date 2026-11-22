@@ -8,7 +8,8 @@ import { useEvent } from "@/lib/eventStore";
 import { COPY } from "@/lib/copy";
 import { useReply } from "@/lib/rsvp";
 import { useMoments } from "@/lib/useMoments";
-import { groupLabel, NAV, ROUTE, SECTION, type NavItem } from "@/lib/sections";
+import { useTaskResults } from "@/lib/useTaskResults";
+import { groupLabel, navFor, ROUTE, SECTION, type NavItem } from "@/lib/sections";
 import styles from "./site.module.css";
 import { CHAPTER } from "@/lib/chapters";
 
@@ -82,17 +83,18 @@ function Dropdown({ label, items }: { label: string; items: NavItem[] }) {
 export default function SiteHeader() {
   const ev = useEvent();
   const status = usePhaseStatus();
-  const on = (n: NavItem) => !n.module || ev.enabled(n.module);
+  const { open, tasks } = useMoments();
+  const results = useTaskResults(tasks);
+  const menu = navFor(ev.phase, ev.enabled, { tasksAfter: results.loaded && results.any });
   const reply = useReply();
-  const { open } = useMoments();
   const tasksLink = ev.phase === "during" && ev.enabled("tasks");
   const openCount = tasksLink ? open.length : 0;
 
-  // One context action, and only when it works right now: your reply (or RSVP while open) before, nothing during, the gallery after.
+  // One context action, and only when it works right now: your reply (or RSVP while open) before, nothing during or
+  // after (after the event the gallery already has the bar's centre button and one button in the page)
   let action: { label: string; href: string; check?: boolean } | null = null;
   if (ev.phase === "before" && reply) action = reply.attending === "accept" ? { label: "You’re in", href: ROUTE.details, check: true } : { label: "Not coming", href: ROUTE.details };
   else if (ev.phase === "before" && ev.rsvpOpen === true) action = { label: "RSVP", href: `/#${SECTION.rsvp}` };
-  else if (ev.phase === "after" && ev.enabled("gallery")) action = { label: "Gallery", href: ROUTE.gallery };
 
   // before the event the programme is part of the invitation itself
   const programme = ev.phase === "before" ? `/#${SECTION.programme}` : ROUTE.programme;
@@ -139,8 +141,8 @@ export default function SiteHeader() {
             )}
           </Link>
         )}
-        <Dropdown label={groupLabel("Tonight", ev.phase)} items={NAV.filter((n) => n.group === "Tonight" && on(n) && !(tasksLink && n.href === ROUTE.tasks))} />
-        <Dropdown label="Memories" items={NAV.filter((n) => n.group === "Memories" && on(n))} />
+        <Dropdown label={groupLabel("Tonight", ev.phase)} items={menu.filter((n) => n.group === "Tonight" && !(tasksLink && n.href === ROUTE.tasks))} />
+        <Dropdown label="Memories" items={menu.filter((n: NavItem) => n.group === "Memories")} />
       </nav>
       {/* not a live region: a countdown that ticks would be read out again and again */}
       <p className={styles.status} data-live={status.live || undefined} data-status>

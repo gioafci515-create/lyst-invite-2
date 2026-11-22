@@ -99,7 +99,7 @@ try {
     now: AT.duringNoTask,
     path: "/letter",
     init: seedStorage({ lyst_guest: guest }),
-    act: (p) => type(p, "#later-text", "Keep choosing the long table, the slow mornings, and each other, especially when the room is noisy."),
+    act: (p) => type(p, "#letter-text", "Keep choosing the long table, the slow mornings, and each other, especially when the room is noisy."),
   });
   await shoot("08-letter-sealed", {
     now: AT.duringNoTask,
@@ -107,13 +107,11 @@ try {
     init: seedStorage({ lyst_guest: guest }),
     contribute: ["ok"],
     act: async (p) => {
-      await type(p, "#later-text", "Keep choosing the long table.");
-      await click(p, /^Seal message$/);
+      await type(p, "#letter-text", "Keep choosing the long table.");
+      await click(p, /^Seal letter$/);
       await sleep(1200);
     },
   });
-  await shoot("09-capsule", { now: AT.after, path: "/capsule" });
-  await shoot("10-capsule-sealed", { now: AT.after, path: "/capsule", init: seedStorage({ lyst_capsule: JSON.stringify({ name: "UN/FOLD 2026", day: "2027-11-14" }) }) });
 
   /* ---------- gallery ---------- */
   await shoot("11-gallery", { now: AT.after, path: "/gallery", wait: 6000 });

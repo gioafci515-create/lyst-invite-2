@@ -28,7 +28,7 @@ const STATES = [
   ["1-before-invitation", { path: "/", now: AT.rsvpOpen }],
   ["2-during-home", { path: "/", now: AT.duringPhotoTask }],
   ["3-during-task-popup", { path: "/", now: AT.duringPhotoTask, popup: true, extra: 1800 }],
-  ["4-during-tasks", { path: "/moments", now: AT.duringPhotoTask }],
+  ["4-during-tasks", { path: "/tasks", now: AT.duringPhotoTask }],
   ["5-after-memories", { path: "/", now: AT.after, init: yours }],
   ["6-after-gallery-three", { path: "/gallery", now: AT.after, stub: three.length === 3 ? { "/api/gallery": three } : undefined }],
 ];

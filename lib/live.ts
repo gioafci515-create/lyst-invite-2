@@ -39,7 +39,7 @@ function defaults(): Live {
  */
 const SEEDED_NOTICES = new Set([
   "Priority · Location change|Loading bay 4 after 18:45 · cycle racks inside the press hall",
-  "Host announcement|The next moment begins in 18 minutes.",
+  "Host announcement|The next task begins in 18 minutes.",
   "RSVP reminder|Please confirm your meal choice before the deadline.",
   "Schedule change|Supper moved 15 minutes earlier.",
 ]);

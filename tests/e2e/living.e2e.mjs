@@ -156,7 +156,8 @@ try {
     const c = await open({ path: "/", now: AT.after, wait: 6000, init: seedStorage({ lyst_mine: mine, lyst_task_progress: JSON.stringify({ frames: 3 }) }) });
     const t = await c.page.ev(`document.querySelector('[data-yours]')?.innerText || ''`);
     ok("it says what this phone left, in real numbers", /You left 2 photos and 1 clip\./.test(t) && /1 of 5 tasks done\./.test(t), t.replace(/\s+/g, " "));
-    ok("…with the way to where those things are", await c.page.ev(`!!document.querySelector('[data-yours] a[href="/gallery"]') && !!document.querySelector('[data-yours] a[href="/moments"]')`));
+    // the gallery's way in is the bar's centre and "Open the gallery": this line only leads to the tasks
+    ok("…with the way to the tasks (not a third way into the gallery)", await c.page.ev(`!document.querySelector('[data-yours] a[href="/gallery"]') && !!document.querySelector('[data-yours] a[href="/tasks"]')`));
     await c.close();
     const e = await open({ path: "/", now: AT.after, wait: 6000 });
     ok("a phone that left nothing sees no such line (nothing invented)", !(await e.page.ev(`!!document.querySelector('[data-yours]')`)));
